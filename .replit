@@ -1,7 +1,7 @@
-modules = ["python-3.11"]
+modules = ["nodejs-20", "python-3.11"]
 
 [nix]
-packages = ["borgbackup", "cacert", "cargo", "file", "fontconfig", "freetype", "geckodriver", "ghostscript", "gitFull", "glib", "glibcLocales", "harfbuzz", "inetutils", "lcms2", "libGL", "libGLU", "libiconv", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "libyaml", "openjpeg", "openssl", "pango", "pkg-config", "playwright-driver", "postgresql", "rustc", "tcl", "tk", "xcodebuild", "yara", "zlib"]
+packages = ["borgbackup", "cacert", "cargo", "file", "fontconfig", "freetype", "geckodriver", "ghostscript", "gitFull", "glib", "glibcLocales", "harfbuzz", "inetutils", "lcms2", "libGL", "libGLU", "libiconv", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "libyaml", "openjpeg", "openssl", "pango", "pkg-config", "playwright-driver", "postgresql", "rustc", "tcl", "tk", "xcodebuild", "yara", "zlib", "mime-types", "tor"]
 channel = "stable-25_05"
 
 [workflows]
