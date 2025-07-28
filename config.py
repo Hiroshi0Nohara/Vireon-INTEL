@@ -3,6 +3,7 @@ Configuration settings for Vireon-INTEL
 """
 
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -27,6 +28,10 @@ class Config:
 
     # Database settings
     DATABASE_URL = os.getenv('DATABASE_URL', 'sqlite:///vireon_intel.db')
+    DATABASE_PATH = os.getenv('DATABASE_PATH', 'data/vireon_intel.db')
+    
+    # Tor control settings
+    TOR_CONTROL_HOST = os.getenv('TOR_CONTROL_HOST', '127.0.0.1')
 
     # Search settings
     MAX_SEARCH_RESULTS = int(os.getenv('MAX_SEARCH_RESULTS', '50'))

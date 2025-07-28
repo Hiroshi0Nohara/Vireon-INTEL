@@ -18,6 +18,16 @@ from stem.connection import connect
 
 from config import Config
 
+import asyncio
+import socket
+import time
+import random
+from typing import Optional, Dict
+import aiohttp
+from stem import Signal
+from stem.control import Controller
+from config import Config
+
 class TorManager:
     """Manages Tor connections and identity rotation"""
     
