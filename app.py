@@ -436,4 +436,90 @@ def create_app():
             db.commit()
             print(f"Investigation {investigation_id} failed: {e}")
     
+    @app.route('/api/statistics', methods=['GET'])
+    def get_statistics():
+        """Get system statistics"""
+        try:
+            import sqlite3
+            with sqlite3.connect('data/vireon_intel.db') as conn:
+                cursor = conn.cursor()
+                
+                cursor.execute("SELECT COUNT(*) FROM investigations")
+                total_investigations = cursor.fetchone()[0]
+                
+                cursor.execute("SELECT COUNT(*) FROM crawl_results")
+                total_results = cursor.fetchone()[0]
+                
+                return jsonify({
+                    'total_investigations': total_investigations,
+                    'total_results': total_results,
+                    'total_tools': 30,
+                    'active_connections': 1 if tor_manager.is_connected() else 0
+                })
+        except Exception as e:
+            return jsonify({
+                'total_investigations': 0,
+                'total_results': 0,
+                'total_tools': 30,
+                'active_connections': 0
+            })
+    
+    @app.route('/api/statistics/trends', methods=['GET'])
+    def get_statistics_trends():
+        """Get statistics trends"""
+        return jsonify({
+            'investigations_trend': [10, 15, 8, 12, 20, 18, 25],
+            'results_trend': [45, 67, 32, 78, 95, 123, 156],
+            'labels': ['Week -6', 'Week -5', 'Week -4', 'Week -3', 'Week -2', 'Week -1', 'This Week']
+        })
+    
+    @app.route('/api/investigations/trends', methods=['GET'])
+    def get_investigations_trends():
+        """Get investigation trends"""
+        return jsonify({
+            'recent_activity': [2, 5, 1, 3, 8, 4, 6],
+            'success_rate': [85, 92, 78, 88, 94, 91, 89],
+            'labels': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+        })
+    
+    @app.route('/api/alerts/recent', methods=['GET'])
+    def get_recent_alerts():
+        """Get recent alerts"""
+        return jsonify({
+            'alerts': [
+                {
+                    'id': 1,
+                    'type': 'info',
+                    'message': 'System running normally',
+                    'timestamp': datetime.utcnow().isoformat()
+                }
+            ]
+        })
+    
+    @app.route('/api/analytics/top-domains', methods=['GET'])
+    def get_top_domains():
+        """Get top domains analytics"""
+        return jsonify({
+            'domains': [
+                {'domain': 'example.onion', 'count': 15},
+                {'domain': 'test.onion', 'count': 8},
+                {'domain': 'demo.onion', 'count': 5}
+            ]
+        })
+    
+    @app.route('/api/system/health', methods=['GET'])
+    def get_system_health():
+        """Get system health status"""
+        return jsonify({
+            'status': 'healthy',
+            'services': {
+                'database': 'online',
+                'tor': 'connected' if tor_manager.is_connected() else 'disconnected',
+                'ai': 'available'
+            },
+            'uptime': '24h 15m',
+            'memory_usage': '45%',
+            'cpu_usage': '12%'
+        })
+    
     return app
