@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vireon-INTEL Console</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #00ff00;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .console-header {
+            background: #1a1a1a;
+            padding: 10px 20px;
+            border-bottom: 2px solid #333;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .console-title {
+            color: #00ff00;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+        
+        .console-controls {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .control-btn {
+            background: #333;
+            color: #00ff00;
+            border: 1px solid #555;
+            padding: 5px 10px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.9rem;
+        }
+        
+        .control-btn:hover {
+            background: #555;
+        }
+        
+        .control-btn.active {
+            background: #00ff00;
+            color: #000;
+        }
+        
+        .console-body {
+            height: calc(100vh - 60px);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .console-output {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+        
+        .log-entry {
+            margin-bottom: 2px;
+            padding: 2px 0;
+            word-wrap: break-word;
+        }
+        
+        .log-timestamp {
+            color: #666;
+            margin-right: 10px;
+        }
+        
+        .log-category {
+            font-weight: bold;
+            margin-right: 10px;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        
+        .log-category.SYSTEM { background: #2196F3; color: white; }
+        .log-category.UI_INTERACTION { background: #4CAF50; color: white; }
+        .log-category.SEARCH { background: #FF9800; color: white; }
+        .log-category.SCRAPING { background: #9C27B0; color: white; }
+        .log-category.AI { background: #F44336; color: white; }
+        .log-category.TOR { background: #795548; color: white; }
+        .log-category.DATABASE { background: #607D8B; color: white; }
+        .log-category.ERROR { background: #FF5722; color: white; }
+        
+        .log-action {
+            color: #fff;
+            margin-right: 10px;
+        }
+        
+        .log-details {
+            color: #ccc;
+            font-size: 0.8rem;
+        }
+        
+        .minute-summary {
+            background: #1a3d1a;
+            border-left: 4px solid #00ff00;
+            padding: 5px 10px;
+            margin: 5px 0;
+        }
+        
+        .status-bar {
+            background: #1a1a1a;
+            padding: 5px 20px;
+            border-top: 1px solid #333;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+        }
+        
+        .status-info {
+            display: flex;
+            gap: 20px;
+        }
+        
+        .status-item {
+            color: #888;
+        }
+        
+        .status-value {
+            color: #00ff00;
+            font-weight: bold;
+        }
+        
+        .auto-scroll {
+            color: #00ff00;
+        }
+        
+        /* Scrollbar styling */
+        .console-output::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .console-output::-webkit-scrollbar-track {
+            background: #1a1a1a;
+        }
+        
+        .console-output::-webkit-scrollbar-thumb {
+            background: #555;
+            border-radius: 4px;
+        }
+        
+        .console-output::-webkit-scrollbar-thumb:hover {
+            background: #777;
+        }
+    </style>
+</head>
+<body>
+    <div class="console-header">
+        <div class="console-title">🖥️ VIREON-INTEL ACTIVITY CONSOLE</div>
+        <div class="console-controls">
+            <button class="control-btn" id="pauseBtn" onclick="toggleAutoRefresh()">⏸️ PAUSE</button>
+            <button class="control-btn" id="clearBtn" onclick="clearConsole()">🗑️ CLEAR</button>
+            <button class="control-btn" id="exportBtn" onclick="exportLogs()">💾 EXPORT</button>
+            <select class="control-btn" id="categoryFilter" onchange="filterByCategory()">
+                <option value="">ALL CATEGORIES</option>
+                <option value="SYSTEM">SYSTEM</option>
+                <option value="UI_INTERACTION">UI INTERACTIONS</option>
+                <option value="SEARCH">SEARCH OPERATIONS</option>
+                <option value="SCRAPING">SCRAPING</option>
+                <option value="AI">AI OPERATIONS</option>
+                <option value="TOR">TOR NETWORK</option>
+                <option value="DATABASE">DATABASE</option>
+                <option value="ERROR">ERRORS</option>
+            </select>
+        </div>
+    </div>
+    
+    <div class="console-body">
+        <div class="console-output" id="consoleOutput">
+            <div class="log-entry">
+                <span class="log-timestamp">[SYSTEM]</span>
+                <span class="log-action">Console initialized</span>
+                <div class="log-details">Real-time activity monitoring started</div>
+            </div>
+        </div>
+        
+        <div class="status-bar">
+            <div class="status-info">
+                <div class="status-item">Total Logs: <span class="status-value" id="totalLogs">0</span></div>
+                <div class="status-item">Current Minute: <span class="status-value" id="currentMinute">--:--</span></div>
+                <div class="status-item">Last Activity: <span class="status-value" id="lastActivity">System Start</span></div>
+            </div>
+            <div class="auto-scroll" id="autoScrollStatus">🔄 AUTO-REFRESH ON</div>
+        </div>
+    </div>
+
+    <script>
+        let autoRefreshEnabled = true;
+        let refreshInterval;
+        let lastLogCount = 0;
+        let currentFilter = '';
+        
+        function formatTimestamp(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString();
+        }
+        
+        function createLogEntry(log) {
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            
+            if (log.action && log.action.includes('MINUTE SUMMARY')) {
+                entry.className += ' minute-summary';
+            }
+            
+            const timestamp = document.createElement('span');
+            timestamp.className = 'log-timestamp';
+            timestamp.textContent = `[${formatTimestamp(log.timestamp)}]`;
+            
+            const category = document.createElement('span');
+            category.className = `log-category ${log.category}`;
+            category.textContent = log.category;
+            
+            const action = document.createElement('span');
+            action.className = 'log-action';
+            action.textContent = log.action;
+            
+            const details = document.createElement('div');
+            details.className = 'log-details';
+            details.textContent = JSON.stringify(log.details, null, 2);
+            
+            entry.appendChild(timestamp);
+            entry.appendChild(category);
+            entry.appendChild(action);
+            if (Object.keys(log.details).length > 0) {
+                entry.appendChild(details);
+            }
+            
+            return entry;
+        }
+        
+        async function fetchLogs() {
+            try {
+                const url = currentFilter ? 
+                    `/api/console/logs?category=${currentFilter}&limit=200` : 
+                    '/api/console/logs?limit=200';
+                    
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data.logs && data.logs.length !== lastLogCount) {
+                    const output = document.getElementById('consoleOutput');
+                    
+                    // Clear existing logs if this is a filter change
+                    if (currentFilter) {
+                        output.innerHTML = '';
+                    }
+                    
+                    // Add only new logs or all if filtered
+                    const logsToAdd = currentFilter ? data.logs : data.logs.slice(lastLogCount);
+                    
+                    logsToAdd.forEach(log => {
+                        const entry = createLogEntry(log);
+                        output.appendChild(entry);
+                    });
+                    
+                    // Auto-scroll to bottom
+                    output.scrollTop = output.scrollHeight;
+                    
+                    // Update status
+                    document.getElementById('totalLogs').textContent = data.total_count;
+                    document.getElementById('currentMinute').textContent = new Date().toLocaleTimeString().slice(0, 5);
+                    
+                    if (data.logs.length > 0) {
+                        document.getElementById('lastActivity').textContent = data.logs[data.logs.length - 1].action;
+                    }
+                    
+                    lastLogCount = currentFilter ? 0 : data.logs.length;
+                }
+            } catch (error) {
+                console.error('Failed to fetch logs:', error);
+            }
+        }
+        
+        function toggleAutoRefresh() {
+            autoRefreshEnabled = !autoRefreshEnabled;
+            const btn = document.getElementById('pauseBtn');
+            const status = document.getElementById('autoScrollStatus');
+            
+            if (autoRefreshEnabled) {
+                btn.textContent = '⏸️ PAUSE';
+                status.textContent = '🔄 AUTO-REFRESH ON';
+                startAutoRefresh();
+            } else {
+                btn.textContent = '▶️ RESUME';
+                status.textContent = '⏸️ AUTO-REFRESH OFF';
+                clearInterval(refreshInterval);
+            }
+        }
+        
+        function clearConsole() {
+            document.getElementById('consoleOutput').innerHTML = '';
+            lastLogCount = 0;
+        }
+        
+        async function exportLogs() {
+            try {
+                const response = await fetch('/api/console/logs/export', {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert(`Logs exported to: ${data.filename}`);
+                } else {
+                    alert('Failed to export logs');
+                }
+            } catch (error) {
+                alert('Export failed: ' + error.message);
+            }
+        }
+        
+        function filterByCategory() {
+            const select = document.getElementById('categoryFilter');
+            currentFilter = select.value;
+            lastLogCount = 0;
+            clearConsole();
+            fetchLogs();
+        }
+        
+        function startAutoRefresh() {
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+            }
+            refreshInterval = setInterval(fetchLogs, 1000); // Refresh every second
+        }
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            fetchLogs();
+            if (autoRefreshEnabled) {
+                startAutoRefresh();
+            }
+            
+            // Update current minute every second
+            setInterval(() => {
+                document.getElementById('currentMinute').textContent = new Date().toLocaleTimeString().slice(0, 5);
+            }, 1000);
+        });
+    </script>
+</body>
+</html>

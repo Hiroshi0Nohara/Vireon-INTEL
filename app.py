@@ -23,6 +23,7 @@ from core.analyzers.link_verifier import LinkVerifier
 from utils.database import get_db
 from utils.report_generator import ReportGenerator
 from utils.screenshot_capture import ScreenshotCapture
+from core.activity_logger import get_activity_logger
 
 def create_app():
     """Create and configure Flask application"""
@@ -51,6 +52,14 @@ def create_app():
     }
     report_generator = ReportGenerator()
     screenshot_capture = ScreenshotCapture()
+    
+    # Initialize activity logger
+    activity_logger = get_activity_logger()
+    activity_logger.start_logging()
+    activity_logger.log_activity('SYSTEM', 'Application started', {
+        'components_initialized': len(search_engines) + len(crawlers) + len(analyzers),
+        'flask_debug': app.debug
+    })
     
     @app.route('/')
     def index():
@@ -315,11 +324,62 @@ def create_app():
     @app.route('/api/tor/new-identity', methods=['POST'])
     def new_tor_identity():
         """Request new Tor identity"""
+        activity_logger.log_tor_operation('new_identity_request', 'initiated', {
+            'user_ip': request.remote_addr
+        })
         success = tor_manager.new_identity()
+        activity_logger.log_tor_operation('new_identity_request', 'success' if success else 'failed')
         return jsonify({
             'success': success,
             'message': 'New identity requested' if success else 'Failed to request new identity'
         })
+    
+    @app.route('/console')
+    def console():
+        """Activity console page"""
+        activity_logger.log_ui_interaction('activity_console', 'page_load', {
+            'user_agent': request.headers.get('User-Agent', 'Unknown'),
+            'remote_addr': request.remote_addr
+        })
+        return render_template('console.html')
+    
+    @app.route('/api/console/logs')
+    def get_console_logs():
+        """Get recent console activity logs"""
+        try:
+            limit = request.args.get('limit', 100, type=int)
+            category = request.args.get('category', None)
+            
+            if category:
+                logs = activity_logger.get_logs_by_category(category, limit)
+            else:
+                logs = activity_logger.get_recent_logs(limit)
+                
+            return jsonify({
+                'logs': logs,
+                'total_count': len(activity_logger.log_entries),
+                'current_time': datetime.now().isoformat()
+            })
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+    
+    @app.route('/api/console/logs/export', methods=['POST'])
+    def export_console_logs():
+        """Export console logs to file"""
+        try:
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            filename = f'vireon_logs_{timestamp}.json'
+            filepath = os.path.join('logs', filename)
+            
+            activity_logger.export_logs_json(filepath)
+            
+            return jsonify({
+                'success': True,
+                'filename': filename,
+                'filepath': filepath
+            })
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
     
     async def run_investigation(investigation_id, query, options):
         """Run investigation in background"""
