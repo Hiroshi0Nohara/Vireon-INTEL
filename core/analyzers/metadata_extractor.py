@@ -615,3 +615,82 @@ class MetadataExtractor:
         print(f"✅ Metadata extraction completed: {successful}/{len(urls)} successful")
         
         return processed_results
+"""
+Metadata extraction from web pages
+"""
+
+import asyncio
+import aiohttp
+from bs4 import BeautifulSoup
+from typing import Dict, Any
+import logging
+
+logger = logging.getLogger(__name__)
+
+class MetadataExtractor:
+    """Extract metadata from web pages"""
+    
+    def __init__(self):
+        self.session = None
+    
+    async def get_session(self):
+        """Get aiohttp session"""
+        if self.session is None or self.session.closed:
+            timeout = aiohttp.ClientTimeout(total=30)
+            self.session = aiohttp.ClientSession(timeout=timeout)
+        return self.session
+    
+    async def extract(self, url: str) -> Dict[str, Any]:
+        """Extract metadata from URL"""
+        metadata = {
+            'title': '',
+            'description': '',
+            'keywords': [],
+            'language': '',
+            'content_type': '',
+            'server': '',
+            'last_modified': '',
+            'content_length': 0
+        }
+        
+        try:
+            session = await self.get_session()
+            
+            async with session.get(url) as response:
+                if response.status == 200:
+                    content = await response.text()
+                    soup = BeautifulSoup(content, 'html.parser')
+                    
+                    # Extract title
+                    title_tag = soup.find('title')
+                    if title_tag:
+                        metadata['title'] = title_tag.get_text().strip()
+                    
+                    # Extract meta tags
+                    meta_tags = soup.find_all('meta')
+                    for meta in meta_tags:
+                        name = meta.get('name', '').lower()
+                        content = meta.get('content', '')
+                        
+                        if name == 'description':
+                            metadata['description'] = content
+                        elif name == 'keywords':
+                            metadata['keywords'] = [k.strip() for k in content.split(',')]
+                        elif name in ['language', 'lang']:
+                            metadata['language'] = content
+                    
+                    # Extract headers
+                    metadata['content_type'] = response.headers.get('content-type', '')
+                    metadata['server'] = response.headers.get('server', '')
+                    metadata['last_modified'] = response.headers.get('last-modified', '')
+                    metadata['content_length'] = len(content)
+                    
+        except Exception as e:
+            logger.error(f"Metadata extraction failed for {url}: {e}")
+        
+        return metadata
+    
+    async def close(self):
+        """Close session"""
+        if self.session and not self.session.closed:
+            await self.session.close()

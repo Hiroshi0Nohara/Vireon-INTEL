@@ -10,7 +10,7 @@ from flask import Flask, render_template, request, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 
 from config import Config
-from models import Investigation, AIModel, CrawlResult
+# from models import Investigation, AIModel, CrawlResult  # These will be handled by database queries
 from core.ai_client import AIClient
 from core.tor_manager import TorManager
 from core.search.ahmia_search import AhmiaSearch

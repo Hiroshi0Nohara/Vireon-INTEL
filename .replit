@@ -2,3 +2,16 @@ modules = ["python-3.11"]
 
 [nix]
 packages = ["borgbackup", "cacert", "cargo", "file", "fontconfig", "freetype", "geckodriver", "ghostscript", "gitFull", "glib", "glibcLocales", "harfbuzz", "inetutils", "lcms2", "libGL", "libGLU", "libiconv", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "libyaml", "openjpeg", "openssl", "pango", "pkg-config", "playwright-driver", "postgresql", "rustc", "tcl", "tk", "xcodebuild", "yara", "zlib"]
+channel = "stable-25_05"
+
+[workflows]
+runButton = "Run Vireon-INTEL"
+
+[[workflows.workflow]]
+name = "Run Vireon-INTEL"
+author = 45635998
+mode = "sequential"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python main.py --host 0.0.0.0 --port 5000"

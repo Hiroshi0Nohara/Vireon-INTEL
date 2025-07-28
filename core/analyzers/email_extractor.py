@@ -468,3 +468,56 @@ class EmailExtractor:
             'disposable_domains_known': len(self.disposable_domains),
             'suspicious_indicators': len(self.suspicious_indicators)
         }
+"""
+Email address extraction from web content
+"""
+
+import re
+import asyncio
+import aiohttp
+from typing import List
+import logging
+
+logger = logging.getLogger(__name__)
+
+class EmailExtractor:
+    """Extract email addresses from web content"""
+    
+    def __init__(self):
+        self.session = None
+        self.email_pattern = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b')
+    
+    async def get_session(self):
+        """Get aiohttp session"""
+        if self.session is None or self.session.closed:
+            timeout = aiohttp.ClientTimeout(total=30)
+            self.session = aiohttp.ClientSession(timeout=timeout)
+        return self.session
+    
+    async def extract(self, url: str) -> List[str]:
+        """Extract email addresses from URL"""
+        emails = []
+        
+        try:
+            session = await self.get_session()
+            
+            async with session.get(url) as response:
+                if response.status == 200:
+                    content = await response.text()
+                    
+                    # Find all email addresses
+                    found_emails = self.email_pattern.findall(content)
+                    
+                    # Remove duplicates and filter out common false positives
+                    emails = list(set(found_emails))
+                    emails = [email for email in emails if not email.endswith('.png') and not email.endswith('.jpg')]
+                    
+        except Exception as e:
+            logger.error(f"Email extraction failed for {url}: {e}")
+        
+        return emails
+    
+    async def close(self):
+        """Close session"""
+        if self.session and not self.session.closed:
+            await self.session.close()

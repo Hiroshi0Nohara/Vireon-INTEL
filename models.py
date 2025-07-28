@@ -199,3 +199,46 @@ class KeywordAlert:
             'alert_count': self.alert_count,
             'is_active': self.is_active
         }
+"""
+Database models for Vireon-INTEL
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Optional, Dict, List
+
+@dataclass
+class Investigation:
+    id: Optional[int] = None
+    query: str = ""
+    refined_query: Optional[str] = None
+    status: str = "pending"
+    results_count: int = 0
+    summary: Optional[str] = None
+    report_path: Optional[str] = None
+    error_message: Optional[str] = None
+    created_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+@dataclass
+class AIModel:
+    id: str
+    name: str
+    provider: str
+    free: bool = False
+
+@dataclass
+class CrawlResult:
+    id: Optional[int] = None
+    investigation_id: int = 0
+    url: str = ""
+    title: str = ""
+    description: str = ""
+    content: str = ""
+    metadata: Optional[Dict] = None
+    emails: Optional[List[str]] = None
+    links: Optional[List[str]] = None
+    link_status: str = "unknown"
+    screenshot_path: Optional[str] = None
+    content_hash: Optional[str] = None
+    created_at: Optional[datetime] = None

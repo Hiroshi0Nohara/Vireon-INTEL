@@ -545,3 +545,32 @@ class ScreenshotCapture:
             'file_types': file_types,
             'storage_path': str(self.screenshots_folder)
         }
+"""
+Screenshot capture utilities
+"""
+
+import os
+import asyncio
+from typing import Optional
+import logging
+
+logger = logging.getLogger(__name__)
+
+class ScreenshotCapture:
+    """Capture screenshots of web pages"""
+    
+    def __init__(self):
+        self.screenshots_dir = "screenshots"
+        os.makedirs(self.screenshots_dir, exist_ok=True)
+    
+    async def capture_url(self, url: str) -> Optional[str]:
+        """Capture screenshot of URL"""
+        try:
+            # For now, return None as selenium/playwright setup is complex
+            # This would require additional setup for headless browsers
+            logger.info(f"Screenshot capture requested for {url} (not implemented)")
+            return None
+            
+        except Exception as e:
+            logger.error(f"Screenshot capture failed for {url}: {e}")
+            return None

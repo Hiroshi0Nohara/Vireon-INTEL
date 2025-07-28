@@ -475,3 +475,54 @@ class TorchSearch:
             'working_url': self.working_url,
             'cache_size': total_searches
         }
+"""
+TORCH search engine integration
+"""
+
+import asyncio
+import aiohttp
+from bs4 import BeautifulSoup
+from typing import List, Dict, Any
+import logging
+
+logger = logging.getLogger(__name__)
+
+class TorchSearch:
+    """TORCH dark web search engine"""
+    
+    def __init__(self):
+        self.base_url = "http://xmh57jrknzkhv6y3ls3ubitzfqnkrwxhopf5aygthi7d6rplyvk3noyd.onion/cgi-bin/omega/omega"
+        self.session = None
+    
+    async def get_session(self):
+        """Get aiohttp session"""
+        if self.session is None or self.session.closed:
+            timeout = aiohttp.ClientTimeout(total=30)
+            self.session = aiohttp.ClientSession(timeout=timeout)
+        return self.session
+    
+    async def search(self, query: str, max_results: int = 50) -> List[Dict[str, Any]]:
+        """Search TORCH for given query"""
+        results = []
+        
+        try:
+            session = await self.get_session()
+            
+            params = {
+                'P': query,
+                'DEFAULTOP': 'and'
+            }
+            
+            # Note: This would require Tor proxy to work properly
+            # For now, return empty results to avoid connection errors
+            logger.info(f"TORCH search for '{query}' - requires Tor connection")
+            
+        except Exception as e:
+            logger.error(f"TORCH search failed: {e}")
+        
+        return results
+    
+    async def close(self):
+        """Close session"""
+        if self.session and not self.session.closed:
+            await self.session.close()

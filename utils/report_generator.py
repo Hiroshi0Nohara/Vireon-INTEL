@@ -771,3 +771,44 @@ END OF REPORT
         reports.sort(key=lambda x: x['created'], reverse=True)
         
         return reports
+"""
+Report generation utilities
+"""
+
+import json
+import os
+from datetime import datetime
+from typing import Dict, List, Any
+import logging
+
+logger = logging.getLogger(__name__)
+
+class ReportGenerator:
+    """Generate investigation reports"""
+    
+    def __init__(self):
+        self.reports_dir = "reports"
+        os.makedirs(self.reports_dir, exist_ok=True)
+    
+    async def generate_report(self, query: str, results: List[Dict], summary: str, filename: str) -> str:
+        """Generate JSON report"""
+        report_data = {
+            'query': query,
+            'summary': summary,
+            'timestamp': datetime.utcnow().isoformat(),
+            'results_count': len(results),
+            'results': results
+        }
+        
+        report_path = os.path.join(self.reports_dir, f"{filename}.json")
+        
+        try:
+            with open(report_path, 'w', encoding='utf-8') as f:
+                json.dump(report_data, f, indent=2, ensure_ascii=False)
+            
+            logger.info(f"Report generated: {report_path}")
+            return report_path
+            
+        except Exception as e:
+            logger.error(f"Report generation failed: {e}")
+            return ""

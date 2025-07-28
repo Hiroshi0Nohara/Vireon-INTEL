@@ -447,3 +447,75 @@ class AhmiaSearch:
             'average_results_per_search': total_results / total_searches if total_searches > 0 else 0,
             'cache_size': total_searches
         }
+"""
+Ahmia.fi search engine integration
+"""
+
+import asyncio
+import aiohttp
+from bs4 import BeautifulSoup
+from typing import List, Dict, Any
+import logging
+
+logger = logging.getLogger(__name__)
+
+class AhmiaSearch:
+    """Ahmia.fi dark web search engine"""
+    
+    def __init__(self):
+        self.base_url = "https://ahmia.fi/search/"
+        self.session = None
+    
+    async def get_session(self):
+        """Get aiohttp session"""
+        if self.session is None or self.session.closed:
+            timeout = aiohttp.ClientTimeout(total=30)
+            self.session = aiohttp.ClientSession(timeout=timeout)
+        return self.session
+    
+    async def search(self, query: str, max_results: int = 50) -> List[Dict[str, Any]]:
+        """Search Ahmia for given query"""
+        results = []
+        
+        try:
+            session = await self.get_session()
+            
+            params = {
+                'q': query
+            }
+            
+            async with session.get(self.base_url, params=params) as response:
+                if response.status == 200:
+                    html = await response.text()
+                    soup = BeautifulSoup(html, 'html.parser')
+                    
+                    # Find search results
+                    result_items = soup.find_all('li', class_='result')
+                    
+                    for item in result_items[:max_results]:
+                        try:
+                            title_elem = item.find('h4')
+                            link_elem = item.find('cite')
+                            desc_elem = item.find('p')
+                            
+                            if title_elem and link_elem:
+                                result = {
+                                    'title': title_elem.get_text().strip(),
+                                    'url': link_elem.get_text().strip(),
+                                    'description': desc_elem.get_text().strip() if desc_elem else '',
+                                    'source': 'ahmia'
+                                }
+                                results.append(result)
+                        except Exception as e:
+                            logger.error(f"Error parsing result: {e}")
+                            continue
+                            
+        except Exception as e:
+            logger.error(f"Ahmia search failed: {e}")
+        
+        return results
+    
+    async def close(self):
+        """Close session"""
+        if self.session and not self.session.closed:
+            await self.session.close()
