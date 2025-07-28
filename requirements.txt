@@ -6,7 +6,8 @@ werkzeug==3.0.1
 jinja2==3.1.2
 
 # Database
-sqlite3
+# sqlite3 is built-in to Python, no installation needed
+aiosqlite==0.19.0
 
 # HTTP Requests & Web Scraping
 aiohttp==3.9.1
