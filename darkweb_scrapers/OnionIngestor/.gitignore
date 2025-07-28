@@ -1,0 +1,16 @@
+temp_crawl.txt
+monitoring.*
+onion_master_list.*
+webui
+templates
+OnionIngestor.egg-info
+screenshots
+dump.rdb
+onionscandb
+config.yml
+*.log
+*.pyc
+__pycache__
+venv
+.vscode
+build
