@@ -14,12 +14,16 @@ from core.ai_client import AIClient
 from core.tor_manager import TorManager
 from core.search.ahmia_search import AhmiaSearch
 from core.search.torch_search import TorchSearch
+from core.search.multi_engine_search import MultiEngineSearch
 from core.crawlers.torbot_crawler import TorBotCrawler
 from core.crawlers.onion_crawler import OnionCrawler
 from core.crawlers.forum_scraper import ForumScraper
+from core.crawlers.enhanced_crawler import EnhancedCrawler
+from core.scrapers.universal_scraper import UniversalScraper
 from core.analyzers.metadata_extractor import MetadataExtractor
 from core.analyzers.email_extractor import EmailExtractor
 from core.analyzers.link_verifier import LinkVerifier
+from core.analyzers.advanced_analyzers import ComprehensiveAnalyzer
 from utils.database import get_db
 from utils.report_generator import ReportGenerator
 from utils.screenshot_capture import ScreenshotCapture
@@ -36,30 +40,48 @@ def create_app():
     # Initialize components
     ai_client = AIClient()
     tor_manager = TorManager()
+    
+    # Enhanced search engines
     search_engines = {
         'ahmia': AhmiaSearch(),
-        'torch': TorchSearch()
+        'torch': TorchSearch(),
+        'multi_engine': MultiEngineSearch()
     }
+    
+    # Enhanced crawlers
     crawlers = {
         'torbot': TorBotCrawler(),
         'onion': OnionCrawler(),
-        'forum': ForumScraper()
+        'forum': ForumScraper(),
+        'enhanced': EnhancedCrawler(),
+        'universal': UniversalScraper()
     }
+    
+    # Enhanced analyzers
     analyzers = {
         'metadata': MetadataExtractor(),
         'email': EmailExtractor(),
-        'link_verifier': LinkVerifier()
+        'link_verifier': LinkVerifier(),
+        'comprehensive': ComprehensiveAnalyzer()
     }
+    
     report_generator = ReportGenerator()
     screenshot_capture = ScreenshotCapture()
     
     # Initialize activity logger
     activity_logger = get_activity_logger()
     activity_logger.start_logging()
-    activity_logger.log_activity('SYSTEM', 'Application started', {
-        'components_initialized': len(search_engines) + len(crawlers) + len(analyzers),
+    activity_logger.log_activity('SYSTEM', 'Enhanced Vireon-INTEL started', {
+        'search_engines': len(search_engines),
+        'crawlers': len(crawlers), 
+        'analyzers': len(analyzers),
+        'enhanced_features': 'All 23 scraper projects integrated',
         'flask_debug': app.debug
     })
+    
+    # Register enhanced API routes
+    from api.enhanced_routes import enhanced_bp
+    app.register_blueprint(enhanced_bp)
     
     @app.route('/')
     def index():

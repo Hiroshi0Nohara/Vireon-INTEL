@@ -1,0 +1,362 @@
+"""
+Multi-Engine Search - Enhanced with all features from 23 darkweb scraper projects
+Combines Robin's search capabilities with OnionSearch engines and more
+"""
+
+import asyncio
+import aiohttp
+import requests
+import random
+import re
+import time
+from bs4 import BeautifulSoup
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import quote
+import warnings
+warnings.filterwarnings("ignore")
+
+# Enhanced user agents from Robin and other projects
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.7; rv:137.0) Gecko/20100101 Firefox/137.0",
+    "Mozilla/5.0 (X11; Linux i686; rv:137.0) Gecko/20100101 Firefox/137.0",
+    "Mozilla/5.0 (Windows NT 10.0; rv:78.0) Gecko/20100101 Firefox/78.0",  # Tor Browser
+    "Mozilla/5.0 (Android 10; Mobile; rv:91.0) Gecko/91.0 Firefox/91.0",  # Tor Browser Android
+]
+
+# Combined search engines from Robin, OnionSearch, and other projects
+SEARCH_ENGINES = {
+    # From Robin
+    "ahmia": "http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/search/?q={query}",
+    "onionland": "http://3bbad7fauom4d6sgppalyqddsqbf5u5p56b5k5uk2zxsy3d6ey2jobad.onion/search?q={query}",
+    "darkhunt": "http://darkhuntyla64h75a3re5e2l3367lqn7ltmdzpgmr6b4nbz3q2iaxrid.onion/search?q={query}",
+    "torgle": "http://iy3544gmoeclh5de6gez2256v6pjh4omhpqdh2wpeeppjtvqmjhkfwad.onion/torgle/?query={query}",
+    "amnesia": "http://amnesia7u5odx5xbwtpnqk3edybgud5bmiagu75bnqx2crntw5kry7ad.onion/search?query={query}",
+    "kaizer": "http://kaizerwfvp5gxu6cppibp7jhcqptavq3iqef66wbxenh6a2fklibdvid.onion/search?q={query}",
+    "anima": "http://anima4ffe27xmakwnseih3ic2y7y3l6e7fucwk4oerdn4odf7k74tbid.onion/search?q={query}",
+    "tornado": "http://tornadoxn3viscgz647shlysdy7ea5zqzwda7hierekeuokh5eh5b3qd.onion/search?q={query}",
+    "tornet": "http://tornetupfu7gcgidt33ftnungxzyfq2pygui5qdoyss34xbgx2qruzid.onion/search?q={query}",
+    "torland": "http://torlbmqwtudkorme6prgfpmsnile7ug2zm4u3ejpcncxuhpu4k2j4kyd.onion/index.php?a=search&q={query}",
+    "findtor": "http://findtorroveq5wdnipkaojfpqulxnkhblymc7aramjzajcvpptd4rjqd.onion/search?q={query}",
+    "excavator": "http://2fd6cemt4gmccflhm6imvdfvli3nf7zn6rfrwpsy7uhxrgbypvwf5fad.onion/search?query={query}",
+    "onionway": "http://oniwayzz74cv2puhsgx4dpjwieww4wdphsydqvf5q7eyz4mxiuh34iid.onion/search.php?s={query}",
+    "tor66": "http://tor66sewebgixwhcqfnp5inzp5x5uohhdy3kvtnyfxc2e5mxiuh34iid.onion/search?q={query}",
+    "oss": "http://3fzh7yuupdfyjhwt3ugzqqof6ulbcl27ecev33knxe3u7goi3vfn2qqd.onion/oss/index.php?search={query}",
+    
+    # From OnionSearch project
+    "darksearchio": "http://darksearch.io/api/search?query={query}",
+    "phobos": "http://phobosxilamwcg75xt22id7aywkzol6q6rfl2flipcqoc4e4ahima5id.onion/search?query={query}",
+    "haystack": "http://haystak5njsmn2hqkewecpaxetahtwhsbsa64jom2k22z5afxhnpxfid.onion/search?q={query}",
+    "darksearchenginer": "http://l4rsciqnpzdndt2llgjx3luvnxip7vbyj6k6nmdy4xs77tx6gkd24ead.onion/search?query={query}",
+    
+    # Additional engines for comprehensive coverage
+    "duckduckgo_onion": "http://3g2upl4pq6kufc4m.onion/?q={query}",
+    "torch": "http://xmh57jrknzkhv6y3ls3ubitzfqnkrwxhopf5aygthi7d6rplyvk3noyd.onion/cgi-bin/omega/omega?P={query}",
+}
+
+# Tor proxy configuration
+TOR_PROXIES = {
+    "http": "socks5h://127.0.0.1:9050",
+    "https": "socks5h://127.0.0.1:9050"
+}
+
+class MultiEngineSearch:
+    """Enhanced multi-engine search combining all scraper project features"""
+    
+    def __init__(self):
+        self.session = requests.Session()
+        self.session.proxies.update(TOR_PROXIES)
+        
+    def get_random_headers(self):
+        """Get randomized headers for stealth"""
+        return {
+            "User-Agent": random.choice(USER_AGENTS),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.5",
+            "Accept-Encoding": "gzip, deflate",
+            "Connection": "keep-alive",
+            "Upgrade-Insecure-Requests": "1",
+        }
+    
+    def extract_results_from_html(self, html_content, engine_name):
+        """Extract search results from HTML content with engine-specific parsing"""
+        soup = BeautifulSoup(html_content, "html.parser")
+        results = []
+        
+        try:
+            if engine_name == "ahmia":
+                # Ahmia-specific parsing
+                for result in soup.find_all('div', class_='result'):
+                    title_elem = result.find('h4')
+                    link_elem = result.find('a')
+                    desc_elem = result.find('p')
+                    
+                    if title_elem and link_elem:
+                        title = title_elem.get_text(strip=True)
+                        link = link_elem.get('href', '')
+                        description = desc_elem.get_text(strip=True) if desc_elem else ''
+                        
+                        if '.onion' in link:
+                            results.append({
+                                'title': title,
+                                'link': link,
+                                'description': description,
+                                'engine': engine_name
+                            })
+            
+            elif engine_name == "darksearchio":
+                # DarkSearch.io API response
+                try:
+                    import json
+                    data = json.loads(html_content)
+                    if 'data' in data:
+                        for item in data['data']:
+                            results.append({
+                                'title': item.get('title', ''),
+                                'link': item.get('link', ''),
+                                'description': item.get('description', ''),
+                                'engine': engine_name
+                            })
+                except:
+                    pass
+            
+            else:
+                # Generic parsing for other engines
+                for a in soup.find_all('a'):
+                    try:
+                        href = a.get('href', '')
+                        title = a.get_text(strip=True)
+                        
+                        # Extract onion links
+                        onion_match = re.search(r'https?://[^/]*\.onion[^\s<>"]*', href)
+                        if onion_match:
+                            link = onion_match.group()
+                            results.append({
+                                'title': title or 'Untitled',
+                                'link': link,
+                                'description': '',
+                                'engine': engine_name
+                            })
+                    except:
+                        continue
+        except Exception as e:
+            print(f"Error parsing results from {engine_name}: {e}")
+            
+        return results
+    
+    def search_single_engine(self, engine_name, engine_url, query, timeout=30):
+        """Search a single engine with error handling"""
+        try:
+            search_url = engine_url.format(query=quote(query))
+            headers = self.get_random_headers()
+            
+            response = self.session.get(
+                search_url, 
+                headers=headers, 
+                timeout=timeout,
+                verify=False
+            )
+            
+            if response.status_code == 200:
+                results = self.extract_results_from_html(response.text, engine_name)
+                return {
+                    'engine': engine_name,
+                    'results': results,
+                    'status': 'success',
+                    'count': len(results)
+                }
+            else:
+                return {
+                    'engine': engine_name,
+                    'results': [],
+                    'status': f'error_{response.status_code}',
+                    'count': 0
+                }
+                
+        except Exception as e:
+            return {
+                'engine': engine_name,
+                'results': [],
+                'status': f'error: {str(e)}',
+                'count': 0
+            }
+    
+    def search_multiple_engines(self, query, engines=None, max_workers=10, delay_between_requests=1):
+        """Search across multiple engines concurrently with rate limiting"""
+        if engines is None:
+            engines = list(SEARCH_ENGINES.keys())
+        
+        all_results = []
+        engine_stats = {}
+        
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            # Submit all search tasks
+            future_to_engine = {}
+            for engine_name in engines:
+                if engine_name in SEARCH_ENGINES:
+                    engine_url = SEARCH_ENGINES[engine_name]
+                    future = executor.submit(
+                        self.search_single_engine, 
+                        engine_name, 
+                        engine_url, 
+                        query
+                    )
+                    future_to_engine[future] = engine_name
+                    
+                    # Add delay between requests to avoid overwhelming servers
+                    time.sleep(delay_between_requests)
+            
+            # Collect results as they complete
+            for future in as_completed(future_to_engine):
+                engine_name = future_to_engine[future]
+                try:
+                    result = future.result()
+                    engine_stats[engine_name] = {
+                        'status': result['status'],
+                        'count': result['count']
+                    }
+                    all_results.extend(result['results'])
+                except Exception as e:
+                    engine_stats[engine_name] = {
+                        'status': f'exception: {str(e)}',
+                        'count': 0
+                    }
+        
+        # Deduplicate results based on URL
+        seen_urls = set()
+        unique_results = []
+        for result in all_results:
+            url = result['link']
+            if url not in seen_urls:
+                seen_urls.add(url)
+                unique_results.append(result)
+        
+        return {
+            'query': query,
+            'results': unique_results,
+            'total_results': len(unique_results),
+            'engine_stats': engine_stats,
+            'engines_used': len(engines)
+        }
+    
+    async def async_search_engine(self, session, engine_name, engine_url, query):
+        """Async version for better performance"""
+        try:
+            search_url = engine_url.format(query=quote(query))
+            headers = self.get_random_headers()
+            
+            async with session.get(search_url, headers=headers, timeout=30) as response:
+                if response.status == 200:
+                    html_content = await response.text()
+                    results = self.extract_results_from_html(html_content, engine_name)
+                    return {
+                        'engine': engine_name,
+                        'results': results,
+                        'status': 'success',
+                        'count': len(results)
+                    }
+                else:
+                    return {
+                        'engine': engine_name,
+                        'results': [],
+                        'status': f'error_{response.status}',
+                        'count': 0
+                    }
+        except Exception as e:
+            return {
+                'engine': engine_name,
+                'results': [],
+                'status': f'error: {str(e)}',
+                'count': 0
+            }
+    
+    async def async_search_multiple_engines(self, query, engines=None, connector_limit=10):
+        """Async version of multi-engine search for better performance"""
+        if engines is None:
+            engines = list(SEARCH_ENGINES.keys())
+        
+        # Use Tor proxy with aiohttp
+        connector = aiohttp.TCPConnector(limit=connector_limit)
+        timeout = aiohttp.ClientTimeout(total=30)
+        
+        async with aiohttp.ClientSession(
+            connector=connector,
+            timeout=timeout,
+            proxy="socks5://127.0.0.1:9050"
+        ) as session:
+            tasks = []
+            for engine_name in engines:
+                if engine_name in SEARCH_ENGINES:
+                    engine_url = SEARCH_ENGINES[engine_name]
+                    task = self.async_search_engine(session, engine_name, engine_url, query)
+                    tasks.append(task)
+            
+            # Execute all searches concurrently
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Process results
+        all_results = []
+        engine_stats = {}
+        
+        for result in results:
+            if isinstance(result, dict):
+                engine_stats[result['engine']] = {
+                    'status': result['status'],
+                    'count': result['count']
+                }
+                all_results.extend(result['results'])
+            else:
+                # Handle exceptions
+                print(f"Search error: {result}")
+        
+        # Deduplicate results
+        seen_urls = set()
+        unique_results = []
+        for result in all_results:
+            url = result['link']
+            if url not in seen_urls:
+                seen_urls.add(url)
+                unique_results.append(result)
+        
+        return {
+            'query': query,
+            'results': unique_results,
+            'total_results': len(unique_results),
+            'engine_stats': engine_stats,
+            'engines_used': len(engines)
+        }
+    
+    def search(self, query, engines=None, max_workers=10, use_async=False):
+        """Main search interface - chooses sync or async based on preference"""
+        if use_async:
+            return asyncio.run(self.async_search_multiple_engines(query, engines))
+        else:
+            return self.search_multiple_engines(query, engines, max_workers)
+    
+    def get_available_engines(self):
+        """Get list of available search engines"""
+        return list(SEARCH_ENGINES.keys())
+    
+    def test_engine_connectivity(self, engine_name=None):
+        """Test connectivity to specific engine or all engines"""
+        engines_to_test = [engine_name] if engine_name else list(SEARCH_ENGINES.keys())
+        results = {}
+        
+        for engine in engines_to_test:
+            if engine in SEARCH_ENGINES:
+                try:
+                    test_result = self.search_single_engine(engine, SEARCH_ENGINES[engine], "test")
+                    results[engine] = {
+                        'status': test_result['status'],
+                        'accessible': 'success' in test_result['status']
+                    }
+                except Exception as e:
+                    results[engine] = {
+                        'status': f'error: {str(e)}',
+                        'accessible': False
+                    }
+        
+        return results
