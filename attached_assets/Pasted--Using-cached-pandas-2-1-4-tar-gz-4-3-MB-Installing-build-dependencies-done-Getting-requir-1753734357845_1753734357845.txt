@@ -1,0 +1,98 @@
+ Using cached pandas-2.1.4.tar.gz (4.3 MB)
+  Installing build dependencies ... done
+  Getting requirements to build wheel ... done
+  Installing backend dependencies ... done
+  Preparing metadata (pyproject.toml) ... error
+  error: subprocess-exited-with-error
+
+  × Preparing metadata (pyproject.toml) did not run successfully.
+  │ exit code: 1
+  ╰─> [78 lines of output]
+      + meson setup C:\Temp\pip-install-tc41rvfe\pandas_cb35d996c91848eba6a3b81046013041 C:\Temp\pip-install-tc41rvfe\pandas_cb35d996c91848eba6a3b81046013041\.mesonpy-g8a_z8ba\build -Dbuildtype=release -Db_ndebug=if-release -Db_vscrt=md --vsenv --native-file=C:\Temp\pip-install-tc41rvfe\pandas_cb35d996c91848eba6a3b81046013041\.mesonpy-g8a_z8ba\build\meson-python-native-file.ini
+      The Meson build system
+      Version: 1.2.1
+      Source dir: C:\Temp\pip-install-tc41rvfe\pandas_cb35d996c91848eba6a3b81046013041
+      Build dir: C:\Temp\pip-install-tc41rvfe\pandas_cb35d996c91848eba6a3b81046013041\.mesonpy-g8a_z8ba\build
+      Build type: native build
+      Project name: pandas
+      Project version: 2.1.4
+      Activating VS 16.11.49
+      C compiler for the host machine: cl (msvc 19.29.30159 "Microsoft (R) C/C++ Optimizing Compiler Version 19.29.30159 for x64")
+      C linker for the host machine: link link 14.29.30159.0
+      C++ compiler for the host machine: cl (msvc 19.29.30159 "Microsoft (R) C/C++ Optimizing Compiler Version 19.29.30159 for x64")
+      C++ linker for the host machine: link link 14.29.30159.0
+      Cython compiler for the host machine: cython (cython 0.29.37)
+      Host machine cpu family: x86_64
+      Host machine cpu: x86_64
+      Program python found: YES (F:\Vireon-INTEL-1\venv\Scripts\python.exe)
+      Run-time dependency python found: YES 3.13
+      Build targets in project: 53
+
+      pandas 2.1.4
+
+        User defined options
+          Native files: C:\Temp\pip-install-tc41rvfe\pandas_cb35d996c91848eba6a3b81046013041\.mesonpy-g8a_z8ba\build\meson-python-native-file.ini
+          buildtype   : release
+          vsenv       : True
+          b_ndebug    : if-release
+          b_vscrt     : md
+
+      Found ninja.EXE-1.11.1.git.kitware.jobserver-1 at C:\Temp\pip-build-env-1zgyqfck\normal\Scripts\ninja.EXE
+
+      Visual Studio environment is needed to run Ninja. It is recommended to use Meson wrapper:
+      C:\Temp\pip-build-env-1zgyqfck\overlay\Scripts\meson compile -C .
+      + meson compile
+      [1/151] Generating pandas/_libs/khash_primitive_helper_pxi with a custom command
+      [2/151] Generating pandas/_libs/algos_take_helper_pxi with a custom command
+      [3/151] Generating pandas/_libs/algos_common_helper_pxi with a custom command
+      [4/151] Generating pandas/_libs/hashtable_func_helper_pxi with a custom command
+      [5/151] Generating pandas/_libs/hashtable_class_helper_pxi with a custom command
+      [6/151] Generating pandas/_libs/index_class_helper_pxi with a custom command
+      [7/151] Generating pandas/_libs/intervaltree_helper_pxi with a custom command
+      [8/151] Generating pandas/__init__.py with a custom command
+      [9/151] Generating pandas/_libs/sparse_op_helper_pxi with a custom command
+      [10/151] Compiling Cython source C:/Temp/pip-install-tc41rvfe/pandas_cb35d996c91848eba6a3b81046013041/pandas/_libs/tslibs/base.pyx
+      [11/151] Compiling Cython source C:/Temp/pip-install-tc41rvfe/pandas_cb35d996c91848eba6a3b81046013041/pandas/_libs/tslibs/ccalendar.pyx
+      [12/151] Compiling Cython source C:/Temp/pip-install-tc41rvfe/pandas_cb35d996c91848eba6a3b81046013041/pandas/_libs/tslibs/dtypes.pyx
+      [13/151] Compiling Cython source C:/Temp/pip-install-tc41rvfe/pandas_cb35d996c91848eba6a3b81046013041/pandas/_libs/tslibs/nattype.pyx
+      [14/151] Compiling C object pandas/_libs/tslibs/base.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_base.pyx.c.obj
+      FAILED: pandas/_libs/tslibs/base.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_base.pyx.c.obj
+      "cl" "-Ipandas\_libs\tslibs\base.cp313-win_amd64.pyd.p" "-Ipandas\_libs\tslibs" "-I..\..\pandas\_libs\tslibs" "-I..\..\..\..\pip-build-env-1zgyqfck\overlay\Lib\site-packages\numpy\core\include" "-I..\..\pandas\_libs\include" "-IC:\Python313\Include" "-DNDEBUG" "/MD" "/nologo" "/showIncludes" "/utf-8" "-w" "/O2" "/Gw" "-DNPY_NO_DEPRECATED_API=0" "-DNPY_TARGET_VERSION=NPY_1_21_API_VERSION" "/Fdpandas\_libs\tslibs\base.cp313-win_amd64.pyd.p\meson-generated_pandas__libs_tslibs_base.pyx.c.pdb" /Fopandas/_libs/tslibs/base.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_base.pyx.c.obj "/c" pandas/_libs/tslibs/base.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/base.pyx.c
+      pandas/_libs/tslibs/base.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/base.pyx.c(5397): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/base.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/base.pyx.c(5631): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      [15/151] Compiling C object pandas/_libs/tslibs/ccalendar.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_ccalendar.pyx.c.obj
+      FAILED: pandas/_libs/tslibs/ccalendar.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_ccalendar.pyx.c.obj
+      "cl" "-Ipandas\_libs\tslibs\ccalendar.cp313-win_amd64.pyd.p" "-Ipandas\_libs\tslibs" "-I..\..\pandas\_libs\tslibs" "-I..\..\..\..\pip-build-env-1zgyqfck\overlay\Lib\site-packages\numpy\core\include" "-I..\..\pandas\_libs\include" "-IC:\Python313\Include" "-DNDEBUG" "/MD" "/nologo" "/showIncludes" "/utf-8" "-w" "/O2" "/Gw" "-DNPY_NO_DEPRECATED_API=0" "-DNPY_TARGET_VERSION=NPY_1_21_API_VERSION" "/Fdpandas\_libs\tslibs\ccalendar.cp313-win_amd64.pyd.p\meson-generated_pandas__libs_tslibs_ccalendar.pyx.c.pdb" /Fopandas/_libs/tslibs/ccalendar.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_ccalendar.pyx.c.obj "/c" pandas/_libs/tslibs/ccalendar.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/ccalendar.pyx.c
+      pandas/_libs/tslibs/ccalendar.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/ccalendar.pyx.c(7376): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/ccalendar.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/ccalendar.pyx.c(7686): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      [16/151] Compiling C object pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_dtypes.pyx.c.obj
+      FAILED: pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_dtypes.pyx.c.obj
+      "cl" "-Ipandas\_libs\tslibs\dtypes.cp313-win_amd64.pyd.p" "-Ipandas\_libs\tslibs" "-I..\..\pandas\_libs\tslibs" "-I..\..\..\..\pip-build-env-1zgyqfck\overlay\Lib\site-packages\numpy\core\include" "-I..\..\pandas\_libs\include" "-IC:\Python313\Include" "-DNDEBUG" "/MD" "/nologo" "/showIncludes" "/utf-8" "-w" "/O2" "/Gw" "-DNPY_NO_DEPRECATED_API=0" "-DNPY_TARGET_VERSION=NPY_1_21_API_VERSION" "/Fdpandas\_libs\tslibs\dtypes.cp313-win_amd64.pyd.p\meson-generated_pandas__libs_tslibs_dtypes.pyx.c.pdb" /Fopandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_dtypes.pyx.c.obj "/c" pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/dtypes.pyx.c
+      pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/dtypes.pyx.c(16379): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/dtypes.pyx.c(16575): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/dtypes.pyx.c(16923): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/dtypes.pyx.c(17195): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/dtypes.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/dtypes.pyx.c(17429): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      [17/151] Compiling C object pandas/_libs/tslibs/nattype.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_nattype.pyx.c.obj
+      FAILED: pandas/_libs/tslibs/nattype.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_nattype.pyx.c.obj
+      "cl" "-Ipandas\_libs\tslibs\nattype.cp313-win_amd64.pyd.p" "-Ipandas\_libs\tslibs" "-I..\..\pandas\_libs\tslibs" "-I..\..\..\..\pip-build-env-1zgyqfck\overlay\Lib\site-packages\numpy\core\include" "-I..\..\pandas\_libs\include" "-IC:\Python313\Include" "-DNDEBUG" "/MD" "/nologo" "/showIncludes" "/utf-8" "-w" "/O2" "/Gw" "-DNPY_NO_DEPRECATED_API=0" "-DNPY_TARGET_VERSION=NPY_1_21_API_VERSION" "/Fdpandas\_libs\tslibs\nattype.cp313-win_amd64.pyd.p\meson-generated_pandas__libs_tslibs_nattype.pyx.c.pdb" /Fopandas/_libs/tslibs/nattype.cp313-win_amd64.pyd.p/meson-generated_pandas__libs_tslibs_nattype.pyx.c.obj "/c" pandas/_libs/tslibs/nattype.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/nattype.pyx.c
+      pandas/_libs/tslibs/nattype.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/nattype.pyx.c(20808): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/nattype.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/nattype.pyx.c(21004): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      pandas/_libs/tslibs/nattype.cp313-win_amd64.pyd.p/pandas/_libs/tslibs/nattype.pyx.c(21200): error C2198: '_PyLong_AsByteArray': too few arguments for call
+      [18/151] Compiling Cython source C:/Temp/pip-install-tc41rvfe/pandas_cb35d996c91848eba6a3b81046013041/pandas/_libs/tslibs/conversion.pyx
+      [19/151] Compiling Cython source C:/Temp/pip-install-tc41rvfe/pandas_cb35d996c91848eba6a3b81046013041/pandas/_libs/tslibs/fields.pyx
+      ninja: build stopped: subcommand failed.
+      Activating VS 16.11.49
+      INFO: automatically activated MSVC compiler environment
+      INFO: autodetecting backend as ninja
+      INFO: calculating backend command to run: C:\Temp\pip-build-env-1zgyqfck\normal\Scripts\ninja.EXE
+      [end of output]
+
+  note: This error originates from a subprocess, and is likely not a problem with pip.
+error: metadata-generation-failed
+
+× Encountered error while generating package metadata.
+╰─> See above for output.
+
+note: This is an issue with the package mentioned above, not pip.
+hint: See above for details.
