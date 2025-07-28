@@ -274,6 +274,9 @@
 
     <!-- Main Content -->
     <main class="main-content">
+        
+        <!-- Dashboard Section -->
+        <section id="dashboard" class="section active">
         <!-- Hero Section -->
         <section class="hero-section">
             <h1 class="hero-title">
@@ -478,6 +481,218 @@
                 {% endif %}
             </div>
         </div>
+        </section>
+        
+        <!-- Investigations Section -->
+        <section id="investigations" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-search"></i> Investigations</h2>
+                <div class="section-actions">
+                    <button class="btn btn-primary" onclick="app.showNewInvestigationModal()">
+                        <i class="fas fa-plus"></i> New Investigation
+                    </button>
+                    <button class="btn btn-secondary" onclick="app.loadInvestigations()">
+                        <i class="fas fa-refresh"></i> Refresh
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Quick Investigation Form -->
+            <div class="quick-investigation-form">
+                <form id="quickInvestigationForm" onsubmit="app.startQuickInvestigation(event)">
+                    <div class="input-group">
+                        <input type="text" id="queryInput" class="form-control" 
+                               placeholder="Enter search query or .onion URL..." required>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-search"></i> Start Investigation
+                        </button>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- Investigation Filters -->
+            <div class="investigation-filters">
+                <select id="statusFilter" class="form-control">
+                    <option value="">All Statuses</option>
+                    <option value="running">Running</option>
+                    <option value="completed">Completed</option>
+                    <option value="failed">Failed</option>
+                </select>
+                <input type="text" id="searchFilter" class="form-control" placeholder="Search investigations...">
+            </div>
+            
+            <!-- Investigations List -->
+            <div id="investigationsList" class="investigations-list">
+                <div class="loading-placeholder">
+                    <i class="fas fa-spinner fa-spin"></i>
+                    <p>Loading investigations...</p>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Tools Section -->
+        <section id="tools" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-tools"></i> OSINT Tools</h2>
+                <div class="section-actions">
+                    <button class="btn btn-secondary" onclick="app.loadToolStatus()">
+                        <i class="fas fa-refresh"></i> Refresh Status
+                    </button>
+                </div>
+            </div>
+            
+            <div class="tools-grid">
+                <div class="tool-category">
+                    <h3>Search Engines</h3>
+                    <div class="tool-list">
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>Ahmia Search</h4>
+                                <p>Search .onion sites through Ahmia index</p>
+                            </div>
+                            <div class="tool-status active">Active</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>TORCH Search</h4>
+                                <p>TORCH .onion search engine</p>
+                            </div>
+                            <div class="tool-status" id="torchStatus">Requires Tor</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="tool-category">
+                    <h3>Crawlers</h3>
+                    <div class="tool-list">
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>TorBot Crawler</h4>
+                                <p>Advanced Tor network crawler</p>
+                            </div>
+                            <div class="tool-status active">Active</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>Onion Crawler</h4>
+                                <p>Specialized .onion site crawler</p>
+                            </div>
+                            <div class="tool-status active">Active</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>Forum Scraper</h4>
+                                <p>Extract data from dark web forums</p>
+                            </div>
+                            <div class="tool-status active">Active</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="tool-category">
+                    <h3>Analyzers</h3>
+                    <div class="tool-list">
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>Metadata Extractor</h4>
+                                <p>Extract metadata from web pages</p>
+                            </div>
+                            <div class="tool-status active">Active</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>Email Extractor</h4>
+                                <p>Find email addresses in content</p>
+                            </div>
+                            <div class="tool-status active">Active</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-info">
+                                <h4>Link Verifier</h4>
+                                <p>Verify and analyze links</p>
+                            </div>
+                            <div class="tool-status active">Active</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Settings Section -->
+        <section id="settings" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-cog"></i> Settings</h2>
+            </div>
+            
+            <div class="settings-tabs">
+                <button class="tab-btn active" data-tab="ai-config">AI Configuration</button>
+                <button class="tab-btn" data-tab="tor-config">Tor Settings</button>
+                <button class="tab-btn" data-tab="general-config">General</button>
+            </div>
+            
+            <div class="tab-content active" id="ai-config">
+                <h3>AI Model Configuration</h3>
+                <form id="aiConfigForm" onsubmit="app.saveAIConfig(event)">
+                    <div class="form-group">
+                        <label for="aiProvider">Provider</label>
+                        <select id="aiProvider" class="form-control">
+                            <option value="openrouter">OpenRouter</option>
+                            <option value="openai">OpenAI</option>
+                            <option value="anthropic">Anthropic</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="aiModel">Model</label>
+                        <input type="text" id="aiModel" class="form-control" 
+                               value="deepseek/deepseek-r1-0528:free" 
+                               placeholder="Model name">
+                    </div>
+                    <div class="form-group">
+                        <label for="aiBaseUrl">Base URL</label>
+                        <input type="url" id="aiBaseUrl" class="form-control" 
+                               value="https://openrouter.ai/api/v1" 
+                               placeholder="API base URL">
+                    </div>
+                    <div class="form-group">
+                        <label for="aiApiKey">API Key</label>
+                        <input type="password" id="aiApiKey" class="form-control" 
+                               placeholder="Enter your API key">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Configuration</button>
+                </form>
+            </div>
+            
+            <div class="tab-content" id="tor-config">
+                <h3>Tor Network Settings</h3>
+                <div class="tor-status-card">
+                    <div class="status-indicator" id="torConnectionStatus">
+                        <i class="fas fa-circle"></i>
+                        <span>Checking...</span>
+                    </div>
+                    <div id="torDetails">
+                        <p>Checking Tor connection status...</p>
+                    </div>
+                </div>
+                <button class="btn btn-secondary" onclick="app.requestNewTorIdentity()">
+                    <i class="fas fa-refresh"></i> New Tor Identity
+                </button>
+            </div>
+            
+            <div class="tab-content" id="general-config">
+                <h3>General Settings</h3>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="autoRefresh" checked> 
+                        Auto-refresh dashboard
+                    </label>
+                </div>
+                <div class="form-group">
+                    <label for="maxResults">Maximum results per investigation</label>
+                    <input type="number" id="maxResults" class="form-control" value="50" min="1" max="500">
+                </div>
+            </div>
+        </section>
+        
     </main>
 
     <!-- Modal placeholder -->

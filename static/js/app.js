@@ -702,15 +702,38 @@ class VireonIntel {
     }
     
     showSection(sectionId) {
+        console.log('Switching to section:', sectionId);
+        
         // Hide all sections
         document.querySelectorAll('.section').forEach(section => {
             section.classList.remove('active');
+            section.style.display = 'none';
         });
         
-        // Show target section
-        const targetSection = document.getElementById(sectionId);
+        // Show target section - try multiple possible IDs
+        const possibleIds = [sectionId, `${sectionId}-section`, `section-${sectionId}`, `${sectionId}Section`];
+        let targetSection = null;
+        
+        for (const id of possibleIds) {
+            targetSection = document.getElementById(id);
+            if (targetSection) {
+                console.log('Found section with ID:', id);
+                break;
+            }
+        }
+        
         if (targetSection) {
             targetSection.classList.add('active');
+            targetSection.style.display = 'block';
+        } else {
+            console.error('Section not found for:', sectionId, 'tried IDs:', possibleIds);
+            // Fallback to dashboard
+            const dashboard = document.getElementById('dashboard') || document.getElementById('dashboard-section');
+            if (dashboard) {
+                dashboard.classList.add('active');
+                dashboard.style.display = 'block';
+                sectionId = 'dashboard';
+            }
         }
         
         // Update navigation
@@ -730,7 +753,124 @@ class VireonIntel {
             this.loadInvestigations();
         } else if (sectionId === 'settings') {
             this.checkTorStatus();
+            this.loadAIConfig(); 
+        } else if (sectionId === 'tools') {
+            this.loadToolStatus();
         }
+    }
+    
+    startQuickInvestigation(event) {
+        if (event) event.preventDefault();
+        
+        const queryInput = document.getElementById('queryInput');
+        if (!queryInput) {
+            console.error('Query input not found');
+            return;
+        }
+        
+        const query = queryInput.value.trim();
+        if (!query) {
+            this.showNotification('Please enter a search query', 'warning');
+            return;
+        }
+        
+        this.startInvestigation(query);
+        queryInput.value = '';
+    }
+    
+    async startInvestigation(query) {
+        try {
+            this.showLoadingOverlay(true, 'Starting Investigation', 'Analyzing query and preparing search...');
+            
+            const response = await fetch('/api/investigate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ query })
+            });
+            
+            if (response.ok) {
+                const result = await response.json();
+                this.showNotification(`Investigation started: ID ${result.investigation_id}`, 'success');
+                this.loadInvestigations(); // Refresh the list
+                
+                // Switch to investigations tab if not already there
+                if (this.currentSection !== 'investigations') {
+                    this.showSection('investigations');
+                }
+            } else {
+                const error = await response.json();
+                this.showNotification(`Failed to start investigation: ${error.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error starting investigation:', error);
+            this.showNotification('Failed to start investigation', 'error');
+        } finally {
+            this.showLoadingOverlay(false);
+        }
+    }
+    
+    async saveAIConfig(event) {
+        if (event) event.preventDefault();
+        
+        const provider = document.getElementById('aiProvider').value;
+        const model = document.getElementById('aiModel').value;
+        const baseUrl = document.getElementById('aiBaseUrl').value;
+        const apiKey = document.getElementById('aiApiKey').value;
+        
+        try {
+            const response = await fetch('/api/ai/config', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    provider,
+                    model_name: model,
+                    base_url: baseUrl,
+                    api_key: apiKey
+                })
+            });
+            
+            if (response.ok) {
+                this.showNotification('AI configuration saved successfully', 'success');
+                this.loadAIConfig(); // Refresh display
+            } else {
+                const error = await response.json();
+                this.showNotification(`Failed to save configuration: ${error.error}`, 'error');
+            }
+        } catch (error) {
+            console.error('Error saving AI config:', error);
+            this.showNotification('Failed to save AI configuration', 'error');
+        }
+    }
+    
+    showLoadingOverlay(show, title = 'Loading...', message = 'Please wait...') {
+        const overlay = document.getElementById('loadingOverlay');
+        const titleElement = document.getElementById('loadingTitle');
+        const messageElement = document.getElementById('loadingMessage');
+        
+        if (overlay) {
+            overlay.style.display = show ? 'flex' : 'none';
+        }
+        if (titleElement) {
+            titleElement.textContent = title;
+        }
+        if (messageElement) {
+            messageElement.textContent = message;
+        }
+    }
+    
+    showNewInvestigationModal() {
+        // For now, focus on the query input in investigations section
+        this.showSection('investigations');
+        setTimeout(() => {
+            const queryInput = document.getElementById('queryInput');
+            if (queryInput) {
+                queryInput.focus();
+            }
+        }, 100);
     }
     
     switchTab(tabId) {
