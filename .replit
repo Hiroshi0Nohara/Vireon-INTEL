@@ -1,1 +1,13 @@
 modules = ["python-3.11"]
+
+[workflows]
+runButton = "Start Vireon-INTEL"
+
+[[workflows.workflow]]
+name = "Start Vireon-INTEL"
+author = 45635998
+mode = "sequential"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python main.py --host 0.0.0.0 --port 5000"

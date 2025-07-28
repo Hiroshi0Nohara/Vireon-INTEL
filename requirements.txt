@@ -1,0 +1,120 @@
+
+# Core Dependencies
+flask==3.0.0
+flask-cors==4.0.0
+werkzeug==3.0.1
+jinja2==3.1.2
+
+# Database
+sqlite3
+
+# HTTP Requests & Web Scraping
+aiohttp==3.9.1
+requests==2.31.0
+httpx==0.25.2
+beautifulsoup4==4.12.2
+lxml==4.9.3
+selenium==4.15.2
+playwright==1.40.0
+
+# Tor Integration
+stem==1.8.2
+pysocks==1.7.1
+requests[socks]==2.31.0
+
+# AI & LLM Integration
+openai==1.3.7
+anthropic==0.7.8
+google-generativeai==0.3.2
+litellm==1.14.0
+
+# Data Processing
+pandas==2.1.4
+numpy==1.24.3
+python-dateutil==2.8.2
+pytz==2023.3
+
+# Image Processing & Screenshots
+pillow==10.1.0
+opencv-python==4.8.1.78
+selenium==4.15.2
+chromedriver-autoinstaller==0.6.2
+
+# Async Processing
+asyncio
+asyncpg==0.29.0
+aiofiles==23.2.1
+
+# Report Generation
+reportlab==4.0.7
+jinja2==3.1.2
+weasyprint==60.2
+markdown==3.5.1
+
+# Email & Text Processing
+email-validator==2.1.0
+python-magic==0.4.27
+chardet==5.2.0
+langdetect==1.0.9
+
+# Cryptography & Security
+cryptography==41.0.7
+bcrypt==4.1.2
+passlib==1.7.4
+
+# Logging & Monitoring
+python-json-logger==2.0.7
+colorlog==6.8.0
+
+# Configuration & Environment
+python-dotenv==1.0.0
+pyyaml==6.0.1
+toml==0.10.2
+
+# Network & DNS
+dnspython==2.4.2
+netaddr==0.9.0
+whois==0.9.27
+
+# File Processing
+python-magic==0.4.27
+mimetypes
+
+# Regular Expressions & Text Analysis
+regex==2023.10.3
+nltk==3.8.1
+textstat==0.7.3
+
+# URL Processing
+urllib3==2.1.0
+tldextract==5.1.1
+validators==0.22.0
+
+# Concurrent Processing
+concurrent.futures
+threading
+multiprocessing
+
+# Time & Date
+arrow==1.3.0
+dateutil==2.8.2
+
+# Data Serialization
+msgpack==1.0.7
+orjson==3.9.10
+
+# Development & Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+black==23.11.0
+flake8==6.1.0
+mypy==1.7.1
+
+# Optional: Machine Learning
+scikit-learn==1.3.2
+transformers==4.35.2
+
+# Optional: Additional Analysis
+yara-python==4.3.1
+ssdeep==3.4
