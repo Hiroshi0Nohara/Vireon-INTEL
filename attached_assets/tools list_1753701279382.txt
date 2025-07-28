@@ -1,0 +1,222 @@
+
+TARGET SYSTEM: BASEBONES WINDOWS 8.1 WITH i5 2 core 2 thread 3rd gen cpu with 8gb ram.
+ONE CLICK INSTALL AND RUN FILE and perhaps exe also.
+
+
+Take Robin as the base of whole project https://github.com/apurvsinghgautam/robin , add all the features from the following tools as well.
+For a goal: One product> 30 seperate tools.
+
+Do not get confused , i am not asking you to create a product which runs these tools seperately,
+i am asking you to create a tool/app which combines all the features that the following tools have, so the Vireon-INTEl becomes the god tier of all darkweb OSINT tools/APPS.
+
+IMPORTANT: add A FEATURE WHICH ALLOW USER TO ADD ITS CUSTOM AI API , ALONG WITH ITS MODEL-NAME, BASE_URL, API KEY ALL FROM UI SETTINGS PAGE.
+
+Deepseek-r1-o528:free 
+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
+
+the api key is from openrouter free available model named: "deepseek-r1-0528:free"
+search for more info.
+
+Dark Web & Onion OSINT Tools
+
+This file contains a comprehensive list of open-source intelligence (OSINT) tools specifically designed for the dark web and .onion sites, compiled from our conversation.
+
+--- General Purpose Crawlers & Scrapers ---
+
+Tool: TorBot
+Repo: https://github.com/DedSecInside/TorBoT
+Description: A fast .onion crawler that builds a link tree, extracts metadata (titles, descriptions, emails ), and verifies live links. Supports identity rotation for stealth.
+
+Tool: OnionIngestor
+Repo: https://github.com/danieleperera/OnionIngestor
+Description: An extendable tool to collect, crawl, and monitor .onion sites. It indexes data into Elasticsearch for easy searching and analysis.
+
+Tool: VigilantOnion
+Repo: https://github.com/andreyglauzer/VigilantOnion
+Description: A multi-threaded crawler focused on .onion indexing. It collects sites from various sources and allows users to monitor for specific keywords.
+
+Tool: Darkdump
+Repo: https://github.com/josh0xA/darkdump
+Description: A command-line tool that uses the Ahmia search engine to find .onion sites based on keywords and then scrapes them for emails and other metadata.
+
+Tool: Prying Deep
+Repo: https://github.com/iudicium/pryingdeep
+Description: A Go-based crawler built for exhaustive content scraping of .onion sites. It uses the Colly framework and can be automated with Docker.
+
+Tool: TorCrawl.py
+Repo: https://github.com/MikeMeliz/TorCrawl.py
+Description: A Python-based crawler for anonymous web scraping over the Tor network. It can perform keyword searches and extract webpage source code.
+
+Tool: OnionScan
+Repo: https://github.com/s-rah/onionscan
+Description: A tool for investigating operational security issues on hidden services. It helps identify misconfigurations and track dark web sites.
+
+Tool: THREAT/crawl
+Repo: https://github.com/ThreatCrawl/ThreatCrawl
+Description: A trainable and extensible crawler specifically optimized for underground forums on the dark web. It can adapt to different forum layouts and evade detection.
+
+Tool: Darc
+Repo: https://github.com/JarryShaw/darc
+Description: A tool that uses both `requests` and `selenium` to crawl .onion sites, render web pages, and take screenshots. It supports multiprocessing for efficiency.
+
+Tool: OnionSearch
+Repo: https://github.com/megadose/OnionSearch
+Description: A simple script that queries multiple dark web search engines for a given keyword, aggregating the results.
+
+Tool: Midnight Sea
+Repo: https://github.com/RicYaben/midnight_sea
+Description: A specialized crawler designed to scrape dark web marketplaces by mimicking human-like behavior to bypass anti-crawling defenses.
+
+Tool: onion-crawler
+Repo: https://github.com/GDGVIT/onion-crawler
+Description: A crawler that fetches onion links recursively and stores the scraped data in a MongoDB database.
+
+Tool: Onioff
+Repo: https://github.com/k4m4/onioff
+Description: A simple tool that allows users to analyze and gather metadata from .onion links.
+
+Tool: Onion-nmap
+Repo: https://github.com/milesrichardson/docker-onion-nmap
+Description: Integrates the Nmap scanner to map .onion sites within the Tor network, containerized with Docker.
+
+Tool: Darkus
+Repo: https://github.com/fdciabdul/darkus
+Description: A tool that facilitates the search for hidden services on the dark web.
+
+--- Site-Specific Scrapers ---
+
+Tool: Dread Scraper
+Repo: https://github.com/aledcuevas/dread-scraper
+Description: A scraper for the popular Reddit-like forum Dread, using Selenium to control a Tor Browser instance.
+
+Tool: Darknet Forum Scraper
+Repo: https://github.com/octokami/darknet_forum
+Description: A project used to scrape various forums by using a session cookie to bypass CAPTCHAs.
+
+Tool: Darknet Market Scraper
+Repo: https://github.com/ht-weng/darknet-market-scraper
+Description: Designed to download and scrape a specific set of darknet markets, requiring manual login and cookies.
+
+Tool: Tor Onion Site Scraper
+Repo: https://github.com/joelhagvall/tor-onion-site-scraper
+Description: A Python-based scraper developed to collect HTML files and listing data from a dark web marketplace.
+
+--- Other Mentioned Scrapers ---
+
+Tool: Darkweb_Scraper
+Repo: https://github.com/AdilKhan000/Darkweb_Scraper
+Description: A general dark web scraping tool.
+
+Tool: Dark-Web-Scraper
+Repo: https://github.com/harshit089/Dark-Web-Scraper
+Description: Another general-purpose dark web scraping tool.
+
+Tool: Darkweb-data-Crawler
+Repo: https://github.com/Myboi00/Darkweb-data-Crawler
+Description: A tool focused on crawling data from the dark web.
+
+Tool: Dizzy
+Repo: https://github.com/cibr-qcri/dizzy-datasets
+Description: An academic, large-scale crawler for analyzing onion services. While the tool itself isn't publicly released, its methodology and datasets are available for research purposes.
+
+Tool: Dark Web Scraper (Dashboard )
+Repo: https://github.com/zilbers/dark-web-scraper
+Description: A dashboard and scraper system where you can configure keywords and target URLs. It uses Python for scraping and saves data to Elasticsearch for easy searching.
+
+
+Use the following languages:
+When architecting a tool as ambitious and performance‑sensitive as **Vireon‑INTEL**, it helps to break the problem down into its core subsystems, set clear selection criteria, and then map each subsystem to the languages or DSLs that best satisfy those criteria. Below is a **step‑by‑step, normative** approach to language selection—followed by a consolidated list of every language (even obscure ones) that could meaningfully contribute to your end goal on Windows 8.1 (i5‑3230M, 8 GB RAM).
+
+---
+
+## 1. Break the System into Subsystems
+
+1. **Core Scraping Engine**
+2. **Anonymity / Tor Integration Layer**
+3. **Concurrent/High‑Performance Modules**
+4. **AI‑API Orchestration & Business Logic**
+5. **Graphical User Interface**
+6. **Database & Storage Layer**
+7. **Installer / Packaging / Scripting**
+8. **Cross‑Platform Extensions (macOS/Linux)**
+
+---
+
+## 2. Define Language‑Selection Criteria
+
+For each subsystem, rank candidate languages by:
+
+1. **Ecosystem Support:** libraries, community, maturity
+2. **Performance:** startup time, memory footprint, throughput
+3. **Safety & Maintainability:** type safety, memory safety, tooling
+4. **Windows 8.1 Compatibility:** native support, tooling, installers
+5. **Interoperability:** ease of calling into other modules (FFI, COM, DLL)
+6. **Packaging & Deployment:** single‑executable generation, side‑by‑side installs
+
+---
+
+## 3. Map Subsystems to Language Families
+
+| Subsystem                        | Ideal Language(s)                                             | Rationale                                                                                 |
+| -------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| **1. Core Scraping Engine**      | Rust, C++                                                     | Maximum throughput + memory safety (Rust) or battle‑tested libraries (C++/Boost, libcurl) |
+| **2. Tor Integration Layer**     | C (libevent) / C++ / Rust                                     | Direct inclusion of Tor binaries (written in C), with safe wrappers in C++/Rust           |
+| **3. Concurrent Modules**        | Rust, Go                                                      | Rust for fearless concurrency & zero‑cost abstractions; Go for goroutine‑style simplicity |
+| **4. AI‑API Orchestration**      | C# (.NET Core), Go, JavaScript (Node.js)                      | Rich HTTP client libraries; strong JSON handling; easy async                              |
+| **5. Graphical UI**              | C# (WPF/WinForms), C++ (Qt), JavaScript/TypeScript (Electron) | Native look‑and‑feel (C#), cross‑platform flexibility (Qt/Electron)                       |
+| **6. Database Layer**            | SQL (T‑SQL/PL‑SQL), C# (Entity Framework), Go (GORM)          | Direct SQL scripting + ORM convenience                                                    |
+| **7. Installer & Scripting**     | PowerShell, Batch, NSIS Script, C# (WiX)                      | Native Windows installers (WiX), automation scripting (PowerShell)                        |
+| **8. Cross‑Platform Extensions** | Java (JavaFX), Kotlin, Swift (macOS), JavaScript (Electron)   | JVM tools for Linux/Mac, Swift for macOS GUI, Electron for unified UI                     |
+
+---
+
+## 4. Full List of Languages and DSLs
+
+1. **Rust** – memory‑safe, high‑performance systems (+ Tokio for async).
+2. **C++** – mature ecosystem (Boost, libcurl, Qt), low‑level control.
+3. **C** – direct Tor integration (Tor’s core is C).
+4. **Go** – simple concurrency, static binaries, great for microservices.
+5. **C# / .NET (Core/Framework)** – Windows‑native GUI (WPF/WinForms), installers (WiX), rich async.
+6. **JavaScript / TypeScript**
+
+   * **Node.js** for the backend orchestration server.
+   * **Electron** for cross‑platform desktop GUI.
+7. **HTML & CSS** – for any web‑based frontend.
+8. **SQL & T‑SQL / PL‑SQL** – database schema, stored procedures, query tuning.
+9. **PowerShell** – Windows scripting, one‑click installer logic.
+10. **Batch (.bat)** – legacy Windows automation.
+11. **NSIS Script** – professional Windows installer scripting.
+12. **WiX Toolset (XML DSL)** – MSI creation via C#‑friendly DSL.
+13. **Java / Kotlin** – JVM cross‑platform UI modules (JavaFX) or backend agents.
+14. **Swift / Objective‑C** – macOS native GUI ports (if you later support macOS).
+15. **Lua** – embeddable customization/plugin scripting inside the app.
+16. **GraphQL** – if you expose an internal query API to your front end.
+17. **Cairo (obscure)** – embedding vector graphics rendering (if you build custom visualizations).
+18. **WebAssembly (WASM)** – for sandboxed, high‑performance modules in the UI.
+19. **YAML / JSON5** – for configuration DSLs, not “code” but essential.
+20. **Regex DSL** – for advanced content‑extraction rules.
+
+---
+
+## 5. How to Think Before Responding (Normative Mindset)
+
+1. **Identify** the subsystem and its hardest requirement (performance? UI polish? safety?).
+2. **Define** your success criteria against that requirement.
+3. **Survey** the language landscape for candidates that best meet those criteria.
+4. **Evaluate** interoperability costs: can you easily bind that language’s module into your overall architecture?
+5. **Factor** in team expertise, long‑term maintainability, and community support.
+6. **Decide** with a bias toward minimal toolchain complexity: prefer fewer languages if they cover more ground well.
+7. **Prototype** critical paths (e.g., Tor integration in Rust vs. C++) before fully committing.
+8. **Document** your rationale so future maintainers understand why each language was chosen.
+
+---
+
+### Final Recommendation
+
+* **Primary Engine:** **Rust** for scraping + Tor‑wrapper (safety + speed).
+* **UI & Orchestration:** **C#/.NET** for Windows GUI, with an **Electron** or **Rust‑WebAssembly** fallback for cross‑platform.
+* **Installer:** **PowerShell + WiX** for polished one‑click MSI.
+* **Scripting & Plugins:** **Lua** for advanced user‑driven extensions.
+* **DB Layer:** **T‑SQL** + light **C# EF Core** bindings.
+
+This combination keeps your core high‑performance subsystems in a memory‑safe language, gives you the richest Windows UI tooling, and still allows cross‑platform expansion—all while minimizing the total number of disparate toolchains.
