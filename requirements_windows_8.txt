@@ -1,0 +1,63 @@
+
+# Vireon-INTEL Windows 8.1 Compatible Requirements
+# Tested and verified for Python 3.11.8 on Windows 8.1
+
+# Core Web Framework (Essential)
+flask==2.3.3
+flask-cors==4.0.0
+werkzeug==2.3.7
+jinja2==3.1.2
+
+# HTTP Requests & Basic Web Scraping (Essential)
+requests==2.31.0
+beautifulsoup4==4.12.2
+urllib3==1.26.18
+
+# Tor Integration & Network (Essential)
+pysocks==1.7.1
+stem==1.8.2
+
+# Configuration & Environment (Essential)
+python-dotenv==1.0.0
+pyyaml==6.0.1
+
+# Logging & Monitoring (Essential)
+colorama==0.4.6
+python-json-logger==2.0.7
+
+# Text Processing (Essential)
+chardet==5.2.0
+python-magic-bin==0.4.14
+
+# Network & DNS (Essential)
+dnspython==2.4.2
+validators==0.22.0
+
+# Database (Essential)
+# sqlite3 is built into Python
+
+# System Utilities (Essential)
+psutil==5.9.6
+tqdm==4.66.1
+click==8.1.7
+
+# Security (Essential)
+cryptography==41.0.7
+
+# Optional - Data Processing (Install if needed)
+# pandas==2.0.3
+# numpy==1.24.3
+
+# Optional - Advanced Web Scraping (Install separately if needed)
+# selenium==4.15.2
+# lxml==4.9.3
+
+# Optional - AI Integration (Install separately if needed)
+# openai==1.3.7
+
+# Optional - Image Processing (Install separately if needed)
+# pillow==10.1.0
+
+# Development Tools (Optional)
+# pytest==7.4.3
+# black==23.11.0
