@@ -5,6 +5,9 @@
     pkgs.python311Packages.pip
     pkgs.python311Packages.setuptools
     pkgs.python311Packages.wheel
+    (pkgs.writeShellScriptBin "python" ''
+      exec ${pkgs.python311}/bin/python3 "$@"
+    '')
     pkgs.tor
     pkgs.chromium
     pkgs.chromedriver
@@ -80,8 +83,7 @@
       pkgs.ncurses
     ];
     
-    PYTHONHOME = "${pkgs.python311}";
-    PYTHONPATH = "${pkgs.python311}/lib/python3.11/site-packages";
+    PYTHONPATH = "${pkgs.python311}/lib/python3.11/site-packages:$PYTHONPATH";
     
     # Tor configuration
     TOR_BINARY = "${pkgs.tor}/bin/tor";
