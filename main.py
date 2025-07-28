@@ -52,8 +52,8 @@ Users must comply with all relevant laws and policies.
 
 def check_tor_installation():
     """Check if Tor is installed and accessible"""
+    import subprocess
     try:
-        import subprocess
         result = subprocess.run(['tor', '--version'], 
                               capture_output=True, text=True, timeout=5)
         if result.returncode == 0:

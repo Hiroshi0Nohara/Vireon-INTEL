@@ -1,372 +1,355 @@
 """
-TorBot-style crawler implementation
-Based on: https://github.com/DedSecInside/TorBoT
+TorBot crawler implementation
+Fast .onion crawler with link tree building and metadata extraction
 """
 
 import asyncio
-import re
-from typing import List, Dict, Any, Set
-from urllib.parse import urljoin, urlparse
+import aiohttp
+from typing import List, Dict, Any, Set, Optional
 from bs4 import BeautifulSoup
+from urllib.parse import urljoin, urlparse
 from datetime import datetime
+import re
+import hashlib
 
-from .base_crawler import BaseCrawler
-
-class TorBotCrawler(BaseCrawler):
+class TorBotCrawler:
     """
-    TorBot-style fast .onion crawler
+    TorBot-style crawler for .onion sites
     Features:
-    - Fast link tree building
-    - Metadata extraction (titles, descriptions, emails)
+    - Fast link discovery
+    - Link tree building
+    - Metadata extraction
+    - Email extraction
     - Live link verification
-    - Identity rotation support
     """
     
     def __init__(self, tor_manager=None):
-        super().__init__(tor_manager)
+        self.tor_manager = tor_manager
+        self.session = None
         self.link_tree = {}
-        self.live_links = set()
-        self.dead_links = set()
-        self.emails_found = set()
+        self.visited_urls = set()
+        self.discovered_emails = set()
         
-        # Email regex pattern
-        self.email_pattern = re.compile(
-            r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
-        )
+        # Crawling configuration
+        self.max_depth = 3
+        self.max_pages = 100
+        self.delay_between_requests = 1.0
         
-        # Common file extensions to ignore
-        self.ignore_extensions = {
-            '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.ico', '.svg',
-            '.css', '.js', '.pdf', '.zip', '.rar', '.exe', '.dmg'
+        # Email extraction pattern
+        self.email_pattern = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b')
+    
+    async def crawl(self, start_url: str, max_depth: int = 3, max_pages: int = 50) -> Dict[str, Any]:
+        """Main crawling function"""
+        print(f"🤖 Starting TorBot crawl: {start_url}")
+        
+        self.max_depth = max_depth
+        self.max_pages = max_pages
+        self.link_tree.clear()
+        self.visited_urls.clear()
+        self.discovered_emails.clear()
+        
+        # Start crawling
+        await self._crawl_recursive(start_url, 0)
+        
+        # Generate results
+        results = {
+            'start_url': start_url,
+            'crawl_stats': {
+                'total_links': len(self.link_tree),
+                'total_visited': len(self.visited_urls),
+                'total_emails': len(self.discovered_emails),
+                'max_depth': max_depth,
+                'max_pages': max_pages
+            },
+            'link_tree': self.link_tree,
+            'discovered_emails': list(self.discovered_emails),
+            'crawled_at': datetime.utcnow().isoformat()
         }
-    
-    async def crawl(self, start_url: str, max_depth: int = 2, max_pages: int = 50) -> List[Dict[str, Any]]:
-        """
-        Crawl starting from a URL and build link tree
-        """
-        print(f"🕷️ Starting TorBot crawl from: {start_url}")
         
-        self.results = []
-        self.link_tree = {}
-        urls_to_crawl = [(start_url, 0)]  # (url, depth)
-        crawled_count = 0
-        
-        while urls_to_crawl and crawled_count < max_pages:
-            current_url, depth = urls_to_crawl.pop(0)
-            
-            if depth > max_depth or current_url in self.visited_urls:
-                continue
-            
-            print(f"🔍 Crawling: {current_url} (depth: {depth})")
-            
-            # Fetch page
-            page_data = await self.fetch_page(current_url)
-            if not page_data:
-                continue
-            
-            crawled_count += 1
-            
-            # Extract information
-            extracted_data = await self.extract_page_data(page_data)
-            self.results.append(extracted_data)
-            
-            # Add to link tree
-            self.link_tree[current_url] = {
-                'title': extracted_data.get('title', ''),
-                'description': extracted_data.get('description', ''),
-                'status': 'live',
-                'depth': depth,
-                'links': extracted_data.get('links', []),
-                'emails': extracted_data.get('emails', []),
-                'crawled_at': datetime.utcnow().isoformat()
-            }
-            
-            # Extract links for next depth level
-            if depth < max_depth:
-                links = extracted_data.get('links', [])
-                for link in links[:10]:  # Limit links per page
-                    if self.should_crawl_url(link):
-                        urls_to_crawl.append((link, depth + 1))
-            
-            # Rotate identity occasionally
-            if crawled_count % 10 == 0 and self.tor_manager:
-                print("🔄 Rotating Tor identity...")
-                self.tor_manager.new_identity()
-                await asyncio.sleep(3)
-        
-        print(f"✅ TorBot crawl completed: {len(self.results)} pages crawled")
-        return self.results
+        print(f"✅ TorBot crawl complete: {len(self.link_tree)} links, {len(self.discovered_emails)} emails")
+        return results
     
-    async def search(self, query: str, max_results: int = 50) -> List[Dict[str, Any]]:
-        """
-        Search is not implemented for TorBot crawler
-        Use search engines instead
-        """
-        return []
-    
-    async def extract_page_data(self, page_data: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Extract comprehensive data from a page
-        """
-        url = page_data['url']
-        content = page_data['content']
+    async def _crawl_recursive(self, url: str, depth: int):
+        """Recursively crawl pages"""
+        if (url in self.visited_urls or 
+            depth > self.max_depth or 
+            len(self.visited_urls) >= self.max_pages):
+            return
         
         try:
-            soup = BeautifulSoup(content, 'html.parser')
+            # Mark as visited
+            self.visited_urls.add(url)
             
-            # Basic metadata
-            metadata = await self.extract_metadata(content, url)
+            # Fetch page content
+            page_data = await self._fetch_page(url)
+            if not page_data:
+                return
             
-            # Extract links
-            links = await self.extract_links(content, url)
-            onion_links = [link for link in links if self.is_onion_url(link)]
-            
-            # Extract emails
-            emails = self.extract_emails(content)
-            self.emails_found.update(emails)
-            
-            # Extract contact information
-            contacts = self.extract_contacts(content)
-            
-            # Extract forms
-            forms = self.extract_forms(soup)
-            
-            # Check for common services/markets
-            service_type = self.detect_service_type(content, soup)
-            
-            # Extract text content (first 1000 chars)
-            text_content = soup.get_text()[:1000] if soup else ''
-            
-            extracted_data = {
-                'url': url,
-                'title': metadata.get('title', ''),
-                'description': metadata.get('description', ''),
-                'keywords': metadata.get('keywords', ''),
-                'language': metadata.get('language', ''),
-                'links': onion_links,
-                'all_links': links,
-                'emails': list(emails),
-                'contacts': contacts,
-                'forms': forms,
-                'service_type': service_type,
-                'content_length': len(content),
-                'text_preview': text_content.strip(),
-                'metadata': metadata,
-                'status_code': page_data['status_code'],
-                'response_headers': page_data['headers'],
+            # Store in link tree
+            self.link_tree[url] = {
+                'title': page_data['title'],
+                'description': page_data['description'],
+                'status': page_data['status'],
+                'links': page_data['links'],
+                'emails': page_data['emails'],
+                'metadata': page_data['metadata'],
+                'depth': depth,
                 'crawled_at': datetime.utcnow().isoformat()
             }
             
-            return extracted_data
+            # Add emails to global set
+            self.discovered_emails.update(page_data['emails'])
             
+            # Crawl discovered links
+            for link in page_data['links'][:10]:  # Limit links per page
+                if self._should_crawl_link(link):
+                    await asyncio.sleep(self.delay_between_requests)
+                    await self._crawl_recursive(link, depth + 1)
+                    
         except Exception as e:
-            print(f"Error extracting data from {url}: {e}")
-            return {
-                'url': url,
+            print(f"Error crawling {url}: {e}")
+            # Store error in link tree
+            self.link_tree[url] = {
+                'title': 'Error',
+                'description': f'Crawl failed: {str(e)}',
+                'status': 'error',
+                'links': [],
+                'emails': [],
+                'metadata': {},
+                'depth': depth,
                 'error': str(e),
-                'status_code': page_data.get('status_code', 0),
                 'crawled_at': datetime.utcnow().isoformat()
             }
     
-    def extract_emails(self, content: str) -> Set[str]:
-        """Extract email addresses from content"""
-        emails = set()
-        
-        # Find emails with regex
-        matches = self.email_pattern.findall(content)
-        emails.update(matches)
-        
-        # Look for emails in common patterns
-        email_patterns = [
-            r'contact[:\s]+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})',
-            r'email[:\s]+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})',
-            r'mail[:\s]+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})',
-        ]
-        
-        for pattern in email_patterns:
-            matches = re.findall(pattern, content, re.IGNORECASE)
-            emails.update(matches)
-        
-        return emails
-    
-    def extract_contacts(self, content: str) -> List[Dict[str, str]]:
-        """Extract contact information"""
-        contacts = []
-        
-        # Look for common contact patterns
-        patterns = {
-            'telegram': r'(?:telegram|tg)[\s:@]+(\w+)',
-            'jabber': r'(?:jabber|xmpp)[\s:]+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+)',
-            'wickr': r'(?:wickr)[\s:]+(\w+)',
-            'signal': r'(?:signal)[\s:]+(\+?[0-9\s\-\(\)]+)',
-            'pgp': r'(?:pgp|gpg)[\s:]+((?:[A-F0-9]{4}\s*){8,})',
-            'bitcoin': r'(?:btc|bitcoin)[\s:]+((?:[13][a-km-zA-HJ-NP-Z1-9]{25,34})|(?:bc1[a-z0-9]{39,59}))',
-            'monero': r'(?:xmr|monero)[\s:]+([48][0-9AB][1-9A-HJ-NP-Za-km-z]{93})'
-        }
-        
-        for contact_type, pattern in patterns.items():
-            matches = re.findall(pattern, content, re.IGNORECASE)
-            for match in matches:
-                contacts.append({
-                    'type': contact_type,
-                    'value': match.strip()
-                })
-        
-        return contacts
-    
-    def extract_forms(self, soup: BeautifulSoup) -> List[Dict[str, Any]]:
-        """Extract form information"""
-        forms = []
-        
-        for form in soup.find_all('form'):
-            form_data = {
-                'method': form.get('method', 'get').upper(),
-                'action': form.get('action', ''),
-                'inputs': []
-            }
-            
-            for input_tag in form.find_all(['input', 'textarea', 'select']):
-                input_data = {
-                    'type': input_tag.get('type', 'text'),
-                    'name': input_tag.get('name', ''),
-                    'placeholder': input_tag.get('placeholder', ''),
-                    'required': input_tag.has_attr('required')
-                }
-                form_data['inputs'].append(input_data)
-            
-            forms.append(form_data)
-        
-        return forms
-    
-    def detect_service_type(self, content: str, soup: BeautifulSoup) -> str:
-        """Detect the type of service/site"""
-        content_lower = content.lower()
-        
-        # Marketplace indicators
-        marketplace_keywords = ['buy', 'sell', 'price', 'cart', 'order', 'payment', 'bitcoin', 'escrow']
-        if any(keyword in content_lower for keyword in marketplace_keywords):
-            if 'drug' in content_lower or 'narcotic' in content_lower:
-                return 'drug_marketplace'
-            elif 'weapon' in content_lower or 'gun' in content_lower:
-                return 'weapon_marketplace'
+    async def _fetch_page(self, url: str) -> Optional[Dict[str, Any]]:
+        """Fetch and parse a single page"""
+        try:
+            # Make request through Tor if available
+            if self.tor_manager and self.tor_manager.is_connected():
+                response = await self.tor_manager.get_with_tor(url)
             else:
-                return 'marketplace'
-        
-        # Forum indicators
-        forum_keywords = ['forum', 'thread', 'post', 'reply', 'topic', 'board']
-        if any(keyword in content_lower for keyword in forum_keywords):
-            return 'forum'
-        
-        # Service indicators
-        service_keywords = ['service', 'hire', 'offer', 'professional']
-        if any(keyword in content_lower for keyword in service_keywords):
-            return 'service'
-        
-        # Blog indicators
-        blog_keywords = ['blog', 'article', 'news', 'journal']
-        if any(keyword in content_lower for keyword in blog_keywords):
-            return 'blog'
-        
-        # Wiki indicators
-        if 'wiki' in content_lower:
-            return 'wiki'
-        
-        # Check for common CMS indicators
-        if soup and soup.find('meta', {'name': 'generator'}):
-            generator = soup.find('meta', {'name': 'generator'}).get('content', '').lower()
-            if 'wordpress' in generator:
-                return 'wordpress_blog'
-            elif 'drupal' in generator:
-                return 'drupal_site'
-        
-        return 'unknown'
+                session = await self.get_session()
+                response = await session.get(url, timeout=aiohttp.ClientTimeout(total=30))
+            
+            async with response:
+                if response.status != 200:
+                    return {
+                        'title': f'HTTP {response.status}',
+                        'description': f'Request failed with status {response.status}',
+                        'status': 'error',
+                        'links': [],
+                        'emails': [],
+                        'metadata': {'status_code': response.status}
+                    }
+                
+                content = await response.text()
+                return self._parse_page_content(content, url, response.status)
+                
+        except Exception as e:
+            print(f"Failed to fetch {url}: {e}")
+            return None
     
-    def should_crawl_url(self, url: str) -> bool:
-        """Determine if URL should be crawled"""
-        if not url or not self.is_onion_url(url):
+    def _parse_page_content(self, content: str, url: str, status_code: int) -> Dict[str, Any]:
+        """Parse page content and extract information"""
+        soup = BeautifulSoup(content, 'html.parser')
+        
+        # Extract title
+        title = self._extract_title(soup)
+        
+        # Extract description
+        description = self._extract_description(soup)
+        
+        # Extract links
+        links = self._extract_links(soup, url)
+        
+        # Extract emails
+        emails = self._extract_emails(content)
+        
+        # Extract metadata
+        metadata = self._extract_metadata(soup, status_code)
+        
+        return {
+            'title': title,
+            'description': description,
+            'status': 'active' if status_code == 200 else 'error',
+            'links': links,
+            'emails': emails,
+            'metadata': metadata
+        }
+    
+    def _extract_title(self, soup: BeautifulSoup) -> str:
+        """Extract page title"""
+        title_elem = soup.find('title')
+        if title_elem:
+            title = title_elem.get_text().strip()
+            return title[:100] if len(title) > 100 else title
+        
+        # Fallback to h1
+        h1_elem = soup.find('h1')
+        if h1_elem:
+            title = h1_elem.get_text().strip()
+            return title[:100] if len(title) > 100 else title
+        
+        return 'No Title'
+    
+    def _extract_description(self, soup: BeautifulSoup) -> str:
+        """Extract page description"""
+        # Check meta description
+        meta_desc = soup.find('meta', attrs={'name': 'description'})
+        if meta_desc and meta_desc.get('content'):
+            desc = meta_desc['content'].strip()
+            return desc[:200] if len(desc) > 200 else desc
+        
+        # Try first paragraph
+        first_p = soup.find('p')
+        if first_p:
+            desc = first_p.get_text().strip()
+            if len(desc) > 20:
+                return desc[:200] if len(desc) > 200 else desc
+        
+        return 'No description available'
+    
+    def _extract_links(self, soup: BeautifulSoup, base_url: str) -> List[str]:
+        """Extract and normalize links"""
+        links = []
+        seen_links = set()
+        
+        for link in soup.find_all('a', href=True):
+            href = link['href'].strip()
+            
+            # Skip empty links, fragments, and javascript
+            if not href or href.startswith('#') or href.startswith('javascript:'):
+                continue
+            
+            # Convert relative URLs to absolute
+            try:
+                full_url = urljoin(base_url, href)
+                parsed = urlparse(full_url)
+                
+                # Only include HTTP(S) URLs
+                if parsed.scheme in ['http', 'https']:
+                    if full_url not in seen_links:
+                        seen_links.add(full_url)
+                        links.append(full_url)
+            except:
+                continue
+        
+        return links[:20]  # Limit links per page
+    
+    def _extract_emails(self, content: str) -> List[str]:
+        """Extract email addresses from content"""
+        emails = self.email_pattern.findall(content)
+        
+        # Clean and validate emails
+        valid_emails = []
+        for email in set(emails):  # Remove duplicates
+            email = email.lower().strip()
+            if self._is_valid_email(email):
+                valid_emails.append(email)
+        
+        return valid_emails
+    
+    def _is_valid_email(self, email: str) -> bool:
+        """Basic email validation"""
+        if not email or '@' not in email:
             return False
         
-        # Check file extension
-        parsed = urlparse(url)
-        path = parsed.path.lower()
+        parts = email.split('@')
+        if len(parts) != 2:
+            return False
         
-        for ext in self.ignore_extensions:
-            if path.endswith(ext):
-                return False
+        local, domain = parts
+        if not local or not domain or '.' not in domain:
+            return False
         
-        # Skip if already visited or failed
-        if url in self.visited_urls or url in self.failed_urls:
+        # Check for suspicious patterns
+        if '..' in email or email.startswith('.') or email.endswith('.'):
             return False
         
         return True
     
-    async def verify_links(self, links: List[str]) -> Dict[str, str]:
-        """
-        Verify if links are live or dead
-        Returns dict with url -> status mapping
-        """
-        print(f"🔗 Verifying {len(links)} links...")
-        link_status = {}
+    def _extract_metadata(self, soup: BeautifulSoup, status_code: int) -> Dict[str, Any]:
+        """Extract page metadata"""
+        metadata = {
+            'status_code': status_code,
+            'has_forms': len(soup.find_all('form')) > 0,
+            'has_images': len(soup.find_all('img')) > 0,
+            'has_scripts': len(soup.find_all('script')) > 0,
+            'link_count': len(soup.find_all('a')),
+            'word_count': len(soup.get_text().split())
+        }
         
-        # Test links concurrently (in batches)
-        batch_size = 5
-        for i in range(0, len(links), batch_size):
-            batch = links[i:i + batch_size]
-            tasks = [self.check_link_status(link) for link in batch]
-            results = await asyncio.gather(*tasks, return_exceptions=True)
+        # Extract meta tags
+        for meta in soup.find_all('meta'):
+            name = meta.get('name') or meta.get('property')
+            content = meta.get('content')
             
-            for link, result in zip(batch, results):
-                if isinstance(result, Exception):
-                    link_status[link] = 'error'
-                else:
-                    link_status[link] = result
+            if name and content and name.lower() in ['keywords', 'author', 'generator']:
+                metadata[name.lower()] = content
         
-        live_count = sum(1 for status in link_status.values() if status == 'live')
-        print(f"✅ Link verification complete: {live_count}/{len(links)} live")
+        # Language detection
+        html_tag = soup.find('html')
+        if html_tag and html_tag.get('lang'):
+            metadata['language'] = html_tag['lang']
         
-        return link_status
+        return metadata
     
-    async def check_link_status(self, url: str) -> str:
-        """Check if a single link is live"""
+    def _should_crawl_link(self, url: str) -> bool:
+        """Determine if a link should be crawled"""
         try:
-            # Use HEAD request for faster checking
-            if self.tor_manager and self.tor_manager.is_connected():
-                session = await self.tor_manager.get_session()
-                async with session.head(
-                    url, 
-                    proxy=f'http://{self.tor_manager.proxy_host}:{self.tor_manager.proxy_port}',
-                    timeout=aiohttp.ClientTimeout(total=10)
-                ) as response:
-                    if 200 <= response.status < 400:
-                        self.live_links.add(url)
-                        return 'live'
-                    else:
-                        self.dead_links.add(url)
-                        return 'dead'
-            else:
-                session = await self.get_session()
-                async with session.head(url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                    if 200 <= response.status < 400:
-                        self.live_links.add(url)
-                        return 'live'
-                    else:
-                        self.dead_links.add(url)
-                        return 'dead'
-                        
-        except Exception:
-            self.dead_links.add(url)
-            return 'dead'
+            parsed = urlparse(url)
+            
+            # Skip non-HTTP(S) URLs
+            if parsed.scheme not in ['http', 'https']:
+                return False
+            
+            # Skip file extensions we don't want
+            path = parsed.path.lower()
+            skip_extensions = [
+                '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.svg',
+                '.pdf', '.doc', '.docx', '.xls', '.xlsx',
+                '.zip', '.rar', '.tar', '.gz', '.mp3', '.mp4', '.avi'
+            ]
+            
+            for ext in skip_extensions:
+                if path.endswith(ext):
+                    return False
+            
+            return True
+            
+        except:
+            return False
     
-    def get_link_tree(self) -> Dict[str, Any]:
-        """Get the complete link tree"""
+    async def get_session(self):
+        """Get or create aiohttp session"""
+        if self.session is None or self.session.closed:
+            timeout = aiohttp.ClientTimeout(total=30, connect=10)
+            self.session = aiohttp.ClientSession(timeout=timeout)
+        return self.session
+    
+    def extract_domain(self, url: str) -> str:
+        """Extract domain from URL"""
+        try:
+            parsed = urlparse(url)
+            return parsed.netloc
+        except:
+            return ''
+    
+    def get_crawl_summary(self) -> Dict[str, Any]:
+        """Get summary of crawl results"""
         return {
-            'tree': self.link_tree,
-            'stats': {
-                'total_pages': len(self.link_tree),
-                'live_links': len(self.live_links),
-                'dead_links': len(self.dead_links),
-                'emails_found': len(self.emails_found),
+            'statistics': {
+                'total_links': len(self.link_tree),
+                'visited_pages': len(self.visited_urls),
+                'discovered_emails': len(self.discovered_emails),
                 'unique_domains': len(set(self.extract_domain(url) for url in self.link_tree.keys()))
             },
-            'emails': list(self.emails_found)
+            'emails': list(self.discovered_emails),
+            'active_links': [url for url, data in self.link_tree.items() if data.get('status') == 'active'],
+            'error_links': [url for url, data in self.link_tree.items() if data.get('status') == 'error']
         }
+    
+    async def close(self):
+        """Close the session"""
+        if self.session and not self.session.closed:
+            await self.session.close()

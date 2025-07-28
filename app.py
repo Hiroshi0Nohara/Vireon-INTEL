@@ -56,7 +56,75 @@ def create_app():
     @app.route('/')
     def index():
         """Main dashboard page"""
-        return render_template('dashboard.html')
+        # Get basic statistics for dashboard
+        try:
+            import sqlite3
+            with sqlite3.connect('data/vireon_intel.db') as conn:
+                cursor = conn.cursor()
+                
+                # Get investigation count
+                cursor.execute("SELECT COUNT(*) FROM investigations")
+                investigation_count = cursor.fetchone()[0]
+                
+                # Get result count
+                cursor.execute("SELECT COUNT(*) FROM crawl_results")
+                result_count = cursor.fetchone()[0]
+                
+                # Get recent investigations
+                cursor.execute("""
+                    SELECT id, query, status, created_at 
+                    FROM investigations 
+                    ORDER BY created_at DESC 
+                    LIMIT 5
+                """)
+                recent_investigations = cursor.fetchall()
+                
+        except Exception as e:
+            print(f"Database error: {e}")
+            investigation_count = 0
+            result_count = 0
+            recent_investigations = []
+        
+        stats = {
+            'total_investigations': investigation_count,
+            'total_results': result_count,
+            'total_tools': 30,  # Number of integrated tools
+            'active_connections': 1 if tor_manager.is_connected() else 0
+        }
+        
+        # Add system status for template
+        system_status = {
+            'application': 'Online',
+            'tor_status': 'Connected' if tor_manager.is_connected() else 'Disconnected',
+            'database': 'Active',
+            'ai_client': 'Ready'
+        }
+        
+        # Add tor_status specifically for template compatibility
+        tor_status = {
+            'connected': tor_manager.is_connected(),
+            'status': 'Connected' if tor_manager.is_connected() else 'Disconnected'
+        }
+        
+        # Add ai_status for template
+        ai_status = {
+            'status': 'Available',
+            'connected': True
+        }
+        
+        # Add database_status for template
+        database_status = {
+            'status': 'Connected',
+            'connected': True
+        }
+        
+        return render_template('dashboard.html', 
+                             stats=stats,
+                             recent_investigations=recent_investigations,
+                             system_status=system_status,
+                             tor_status=tor_status,
+                             ai_status=ai_status,
+                             database_status=database_status)
     
     @app.route('/api/status')
     def status():

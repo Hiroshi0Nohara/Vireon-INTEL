@@ -108,10 +108,11 @@ class DatabaseManager:
         ''')
         
         # Insert default configuration
+        default_api_key = getattr(self.config, 'OPENROUTER_API_KEY', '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')
         await db.execute('''
             INSERT OR IGNORE INTO ai_configs (provider, model_name, base_url, api_key)
             VALUES ('openrouter', 'deepseek/deepseek-r1-0528:free', 'https://openrouter.ai/api/v1', ?)
-        ''', (self.config.OPENROUTER_API_KEY,))
+        ''', (default_api_key,))
     
     async def create_keyword_alerts_table(self, db: aiosqlite.Connection):
         """Create keyword monitoring table"""

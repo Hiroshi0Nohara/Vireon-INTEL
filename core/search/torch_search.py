@@ -75,7 +75,174 @@ class TorchSearch:
             # Rate limiting for .onion services
             await asyncio.sleep(2)
         
-        # Limit results
+        # Cache results
+        self.search_cache[cache_key] = results[:max_results]
+        
+        print(f"✅ TORCH search complete: {len(results)} results")
+        return results[:max_results]
+    
+    async def find_working_torch_url(self):
+        """Find a working TORCH URL"""
+        print("🔍 Testing TORCH URLs...")
+        
+        for url in self.torch_urls:
+            try:
+                response = await self.tor_manager.get_with_tor(url)
+                async with response:
+                    if response.status == 200:
+                        content = await response.text()
+                        if 'torch' in content.lower() or 'search' in content.lower():
+                            self.working_url = url
+                            print(f"✅ Working TORCH URL: {url}")
+                            return
+            except Exception as e:
+                print(f"❌ Failed to connect to {url}: {e}")
+                continue
+        
+        print("❌ No working TORCH URLs found")
+    
+    async def search_page(self, query: str, page: int = 0) -> List[Dict[str, Any]]:
+        """Search a single page of TORCH results"""
+        try:
+            # Construct search URL
+            search_url = f"{self.working_url}/search"
+            
+            # TORCH search parameters
+            params = {
+                'query': query,
+                'page': page
+            }
+            
+            # Make search request
+            response = await self.tor_manager.get_with_tor(search_url, params=params)
+            
+            async with response:
+                if response.status != 200:
+                    print(f"TORCH search failed with status {response.status}")
+                    return []
+                
+                content = await response.text()
+                return self.parse_search_results(content)
+                
+        except Exception as e:
+            print(f"Error searching TORCH page {page}: {e}")
+            return []
+    
+    def parse_search_results(self, html_content: str) -> List[Dict[str, Any]]:
+        """Parse search results from TORCH HTML"""
+        soup = BeautifulSoup(html_content, 'html.parser')
+        results = []
+        
+        # TORCH uses various result container formats
+        result_selectors = [
+            'div.result',
+            'div[class*="result"]',
+            'div.search-result',
+            'li.result',
+            'article'
+        ]
+        
+        result_elements = []
+        for selector in result_selectors:
+            elements = soup.select(selector)
+            if elements:
+                result_elements = elements
+                break
+        
+        # If no specific selectors work, try generic approach
+        if not result_elements:
+            # Look for links that appear to be .onion sites
+            links = soup.find_all('a', href=True)
+            for link in links:
+                href = link.get('href', '')
+                if '.onion' in href:
+                    # Create a pseudo-result element
+                    result_elements.append(link.parent or link)
+        
+        for element in result_elements[:50]:  # Limit results
+            result = self.extract_result_data(element)
+            if result:
+                results.append(result)
+        
+        return results
+    
+    def extract_result_data(self, element) -> Optional[Dict[str, Any]]:
+        """Extract data from a single result element"""
+        try:
+            # Extract URL
+            url = None
+            link_elem = element.find('a', href=True)
+            if link_elem:
+                url = link_elem.get('href')
+                # Handle relative URLs
+                if url and not url.startswith('http'):
+                    url = urljoin(self.working_url, url)
+            
+            if not url or '.onion' not in url:
+                return None
+            
+            # Extract title
+            title = ''
+            title_elem = (element.find('h3') or 
+                         element.find('h2') or 
+                         element.find('h4') or
+                         link_elem)
+            if title_elem:
+                title = title_elem.get_text().strip()
+            
+            # Extract description
+            description = ''
+            desc_elem = element.find('p') or element.find('div', class_='description')
+            if desc_elem:
+                description = desc_elem.get_text().strip()
+            
+            # Clean and validate data
+            if len(title) > 200:
+                title = title[:200] + '...'
+            if len(description) > 500:
+                description = description[:500] + '...'
+            
+            return {
+                'title': title or 'No Title',
+                'url': url,
+                'description': description or 'No description available',
+                'source': 'TORCH',
+                'found_at': datetime.utcnow().isoformat(),
+                'is_onion': True
+            }
+            
+        except Exception as e:
+            print(f"Error extracting result data: {e}")
+            return None
+    
+    def is_onion_url(self, url: str) -> bool:
+        """Check if URL is a .onion address"""
+        try:
+            parsed = urlparse(url)
+            return parsed.hostname and parsed.hostname.endswith('.onion')
+        except:
+            return False
+    
+    async def verify_url(self, url: str) -> bool:
+        """Verify if a .onion URL is accessible"""
+        try:
+            if not self.tor_manager.is_connected():
+                return False
+            
+            response = await self.tor_manager.get_with_tor(url)
+            async with response:
+                return response.status == 200
+        except:
+            return False
+    
+    def get_search_stats(self) -> Dict[str, Any]:
+        """Get search statistics"""
+        return {
+            'working_url': self.working_url,
+            'cache_size': len(self.search_cache),
+            'available_mirrors': len(self.torch_urls),
+            'tor_connected': self.tor_manager.is_connected()
+        }
         results = results[:max_results]
         
         # Cache results

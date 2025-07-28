@@ -23,6 +23,7 @@ class Config:
 
     # AI API Keys
     OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
+    OPENROUTER_API_KEY = os.getenv('OPENROUTER_API_KEY', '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')
     ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY', '')
     GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY', '')
 
@@ -43,7 +44,9 @@ class Config:
 
     # File paths
     SCREENSHOTS_DIR = os.getenv('SCREENSHOTS_DIR', 'screenshots')
+    SCREENSHOTS_FOLDER = os.getenv('SCREENSHOTS_FOLDER', 'screenshots')
     REPORTS_DIR = os.getenv('REPORTS_DIR', 'reports')
+    REPORTS_FOLDER = os.getenv('REPORTS_FOLDER', 'reports')
     DATA_DIR = os.getenv('DATA_DIR', 'data')
     LOGS_DIR = os.getenv('LOGS_DIR', 'logs')
 

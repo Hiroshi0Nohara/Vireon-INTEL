@@ -1,11 +1,11 @@
 modules = ["nodejs-20", "python-3.11"]
 
 [nix]
-packages = ["borgbackup", "cacert", "cargo", "file", "fontconfig", "freetype", "geckodriver", "ghostscript", "gitFull", "glib", "glibcLocales", "harfbuzz", "inetutils", "lcms2", "libGL", "libGLU", "libiconv", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "libyaml", "openjpeg", "openssl", "pango", "pkg-config", "playwright-driver", "postgresql", "rustc", "tcl", "tk", "xcodebuild", "yara", "zlib", "mime-types", "tor"]
+packages = ["borgbackup", "cacert", "cargo", "file", "fontconfig", "freetype", "geckodriver", "ghostscript", "gitFull", "glib", "glibcLocales", "harfbuzz", "inetutils", "lcms2", "libGL", "libGLU", "libiconv", "libimagequant", "libjpeg", "libtiff", "libwebp", "libxcrypt", "libyaml", "mime-types", "openjpeg", "openssl", "pango", "pkg-config", "playwright-driver", "postgresql", "rustc", "tcl", "tk", "tor", "xcodebuild", "yara", "zlib"]
 channel = "stable-25_05"
 
 [workflows]
-runButton = "Run Vireon-INTEL"
+runButton = "Project"
 
 [[workflows.workflow]]
 name = "Run Vireon-INTEL"
@@ -15,3 +15,25 @@ mode = "sequential"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "python main.py --host 0.0.0.0 --port 5000"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Server"
+
+[[workflows.workflow]]
+name = "Server"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python main.py --host 0.0.0.0 --port 5000"
+waitForPort = 5000
+
+[[ports]]
+localPort = 5000
+externalPort = 80
