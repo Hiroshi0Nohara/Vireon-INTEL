@@ -85,7 +85,6 @@
     pkgs.xorg.libXdamage
     pkgs.xorg.libXfixes
     pkgs.xorg.libXcomposite
-    pkgs.xorg.libXss
     pkgs.xorg.libXScrnSaver
     pkgs.xvfb-run
     
@@ -111,15 +110,6 @@
   env = {
     # Python configuration
     PYTHONPATH = "${pkgs.python311}/lib/python3.11/site-packages";
-    PYTHON_LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
-      pkgs.stdenv.cc.cc.lib
-      pkgs.zlib
-      pkgs.glib
-      pkgs.xorg.libX11
-      pkgs.openssl
-      pkgs.libffi
-      pkgs.ncurses
-    ];
     
     # Tor configuration
     TOR_BINARY = "${pkgs.tor}/bin/tor";
@@ -158,8 +148,8 @@
     SECRET_KEY = "vireon-intel-development-key-change-in-production";
     
     # Paths
-    PATH = "${pkgs.python311}/bin:${pkgs.tor}/bin:${pkgs.chromium}/bin:${pkgs.firefox}/bin:$PATH";
-    LD_LIBRARY_PATH = "${pkgs.lib.makeLibraryPath [
+    PATH = "${pkgs.python311}/bin:${pkgs.tor}/bin:${pkgs.chromium}/bin:${pkgs.firefox}/bin";
+    LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
       pkgs.stdenv.cc.cc.lib
       pkgs.zlib
       pkgs.glib
@@ -167,6 +157,6 @@
       pkgs.openssl
       pkgs.libffi
       pkgs.ncurses
-    ]}:$LD_LIBRARY_PATH";
+    ];
   };
 }

@@ -3,7 +3,7 @@ entrypoint = "main.py"
 modules = ["python-3.11"]
 
 [nix]
-channel = "stable-23_05"
+channel = "stable-23_11"
 
 [workflows]
 runButton = "Start Vireon-INTEL"
