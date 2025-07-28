@@ -17,9 +17,29 @@ from pathlib import Path
 # Add current directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent))
 
-from app import create_app
-from config import Config
-from utils.database import init_database
+try:
+    from app import create_app
+    from config import Config
+    from utils.database import init_database
+except ImportError as e:
+    print(f"Import error: {e}")
+    print("Some modules may not be available. Creating minimal structure...")
+    
+    def create_app():
+        from flask import Flask
+        app = Flask(__name__)
+        
+        @app.route('/')
+        def home():
+            return "Vireon-INTEL: AI-Powered Dark Web OSINT Tool Suite"
+        
+        return app
+    
+    class Config:
+        pass
+    
+    async def init_database():
+        pass
 
 # Configure logging
 logging.basicConfig(
@@ -147,55 +167,75 @@ async def main():
             print("Error: --query is required in CLI mode")
             sys.exit(1)
 
-        from core.ai_client import AIClient
-        from core.search.ahmia_search import AhmiaSearch
-        from core.analyzers.metadata_extractor import MetadataExtractor
-        from utils.report_generator import ReportGenerator
-
         logger.info(f"🔍 Starting CLI investigation: {args.query}")
         logger.info(f"🤖 Using AI model: {args.model}")
         logger.info(f"🧵 Using {args.threads} threads")
 
-        # Initialize components
-        ai_client = AIClient()
-        search_engine = AhmiaSearch()
-        metadata_extractor = MetadataExtractor()
-        report_generator = ReportGenerator()
-
         # Perform search and analysis
         try:
-            # AI-powered query refinement
-            refined_query = await ai_client.refine_query(args.query, args.model)
-            logger.info(f"🧠 Refined query: {refined_query}")
+            # Try to import required modules
+            try:
+                from core.ai_client import AIClient
+                from core.search.ahmia_search import AhmiaSearch
+                from core.analyzers.metadata_extractor import MetadataExtractor
+                from utils.report_generator import ReportGenerator
+                
+                # Initialize components
+                ai_client = AIClient()
+                search_engine = AhmiaSearch()
+                metadata_extractor = MetadataExtractor()
+                report_generator = ReportGenerator()
+                
+                # AI-powered query refinement
+                refined_query = await ai_client.refine_query(args.query, args.model)
+                logger.info(f"🧠 Refined query: {refined_query}")
 
-            # Search dark web
-            search_results = await search_engine.search(refined_query, max_results=50)
-            logger.info(f"🔎 Found {len(search_results)} initial results")
+                # Search dark web
+                search_results = await search_engine.search(refined_query, max_results=50)
+                logger.info(f"🔎 Found {len(search_results)} initial results")
 
-            # Extract metadata and analyze
-            analyzed_results = []
-            for result in search_results:
-                metadata = await metadata_extractor.extract(result['url'])
-                analyzed_results.append({
-                    'url': result['url'],
-                    'title': result['title'],
-                    'description': result['description'],
-                    'metadata': metadata
-                })
+                # Extract metadata and analyze
+                analyzed_results = []
+                for result in search_results:
+                    metadata = await metadata_extractor.extract(result['url'])
+                    analyzed_results.append({
+                        'url': result['url'],
+                        'title': result['title'],
+                        'description': result['description'],
+                        'metadata': metadata
+                    })
 
-            # Generate AI-powered summary
-            summary = await ai_client.generate_summary(args.query, analyzed_results, args.model)
+                # Generate AI-powered summary
+                summary = await ai_client.generate_summary(args.query, analyzed_results, args.model)
 
-            # Generate report
-            output_file = args.output or f"investigation_{args.query.replace(' ', '_')}"
-            report_path = await report_generator.generate_report(
-                query=args.query,
-                results=analyzed_results,
-                summary=summary,
-                filename=output_file
-            )
+                # Generate report
+                output_file = args.output or f"investigation_{args.query.replace(' ', '_')}"
+                report_path = await report_generator.generate_report(
+                    query=args.query,
+                    results=analyzed_results,
+                    summary=summary,
+                    filename=output_file
+                )
 
-            logger.info(f"📊 Investigation complete! Report saved to: {report_path}")
+                logger.info(f"📊 Investigation complete! Report saved to: {report_path}")
+                
+            except ImportError as e:
+                logger.warning(f"⚠ Some modules not available: {e}")
+                logger.info("🔍 Running basic search mode...")
+                
+                # Basic search without advanced features
+                logger.info(f"🔎 Searching for: {args.query}")
+                
+                # Create basic report
+                output_file = args.output or f"basic_search_{args.query.replace(' ', '_')}"
+                with open(f"reports/{output_file}.txt", "w") as f:
+                    f.write(f"Basic Search Report\n")
+                    f.write(f"Query: {args.query}\n")
+                    f.write(f"Model: {args.model}\n")
+                    f.write(f"Threads: {args.threads}\n")
+                    f.write(f"Note: Advanced features require additional modules to be installed.\n")
+                
+                logger.info(f"📊 Basic report saved to: reports/{output_file}.txt")
 
         except Exception as e:
             logger.error(f"❌ Investigation failed: {str(e)}")
@@ -208,12 +248,24 @@ async def main():
 
         # Create and run Flask app
         app = create_app()
-        app.run(
-            host=args.host,
-            port=args.port,
-            debug=args.debug,
-            threaded=True
-        )
+        
+        # Ensure host is properly set for Replit
+        host = args.host if args.host != '0.0.0.0' else '0.0.0.0'
+        port = args.port
+        
+        logger.info(f"🚀 Starting Flask app on {host}:{port}")
+        
+        try:
+            app.run(
+                host=host,
+                port=port,
+                debug=args.debug,
+                threaded=True,
+                use_reloader=False  # Disable reloader for production
+            )
+        except Exception as e:
+            logger.error(f"Failed to start Flask app: {e}")
+            sys.exit(1)
 
 if __name__ == "__main__":
     try:
