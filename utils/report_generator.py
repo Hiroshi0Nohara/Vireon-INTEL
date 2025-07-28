@@ -63,7 +63,7 @@ class ReportGenerator:
                 investigation = cursor.fetchone()
                 
                 if not investigation:
-                    return None
+                    return {}
                 
                 # Get crawl results
                 cursor.execute("""
@@ -101,7 +101,7 @@ class ReportGenerator:
                 
         except Exception as e:
             print(f"Error getting investigation data: {e}")
-            return None
+            return {}
     
     def create_html_report(self, data: Dict[str, Any]) -> str:
         """Create HTML report from investigation data"""

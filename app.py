@@ -7,7 +7,6 @@ import json
 import asyncio
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, send_from_directory
-from werkzeug.utils import secure_filename
 
 from config import Config
 # from models import Investigation, AIModel, CrawlResult  # These will be handled by database queries
@@ -408,15 +407,13 @@ def create_app():
             db.commit()
             
             # Generate AI summary
-            summary = await ai_client.generate_summary(query, analyzed_results)
+            try:
+                summary = await ai_client.generate_summary(query, analyzed_results)
+            except Exception as e:
+                summary = f"AI summary generation failed: {str(e)}"
             
             # Generate report
-            report_path = await report_generator.generate_report(
-                query=query,
-                results=analyzed_results,
-                summary=summary,
-                filename=f"investigation_{investigation_id}_report"
-            )
+            report_path = report_generator.generate_investigation_report(investigation_id)
             
             # Update investigation as completed
             db.execute('''
@@ -456,7 +453,7 @@ def create_app():
                     'total_tools': 30,
                     'active_connections': 1 if tor_manager.is_connected() else 0
                 })
-        except Exception as e:
+        except Exception:
             return jsonify({
                 'total_investigations': 0,
                 'total_results': 0,
