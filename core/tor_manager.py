@@ -4,6 +4,7 @@ Tor network management for anonymous OSINT operations
 
 import socket
 import socks
+import socket
 import requests
 import asyncio
 import aiohttp

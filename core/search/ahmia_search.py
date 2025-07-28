@@ -5,13 +5,14 @@ Ahmia.fi - Tor hidden service search engine
 
 import asyncio
 import re
+import aiohttp
+import logging
 from typing import List, Dict, Any, Optional
 from urllib.parse import quote_plus, urljoin
 from bs4 import BeautifulSoup
 from datetime import datetime
 
-from config import Config
-from core.tor_manager import TorManager
+logger = logging.getLogger(__name__)
 
 class AhmiaSearch:
     """
@@ -22,19 +23,17 @@ class AhmiaSearch:
     - Rate limiting and error handling
     """
     
-    def __init__(self, tor_manager: Optional[TorManager] = None):
-        self.config = Config()
-        self.tor_manager = tor_manager or TorManager()
+    def __init__(self, tor_manager=None):
+        self.tor_manager = tor_manager
         self.base_url = "https://ahmia.fi"
         self.search_url = f"{self.base_url}/search/"
+        self.session = None
         
         # Results cache
         self.search_cache = {}
         
     async def search(self, query: str, max_results: int = 50) -> List[Dict[str, Any]]:
-        """
-        Search Ahmia for .onion sites
-        """
+        """Search Ahmia for given query"""
         print(f"🔍 Searching Ahmia for: {query}")
         
         # Check cache first
@@ -44,31 +43,70 @@ class AhmiaSearch:
             return self.search_cache[cache_key]
         
         results = []
-        page = 1
         
-        while len(results) < max_results and page <= 10:  # Limit to 10 pages
-            print(f"📄 Searching page {page}")
+        try:
+            session = await self.get_session()
             
-            page_results = await self.search_page(query, page)
-            if not page_results:
-                print(f"No more results found on page {page}")
-                break
+            params = {'q': query}
             
-            results.extend(page_results)
-            page += 1
-            
-            # Rate limiting
-            await asyncio.sleep(1)
-        
-        # Limit to requested number
-        results = results[:max_results]
+            async with session.get(self.search_url, params=params) as response:
+                if response.status == 200:
+                    html = await response.text()
+                    soup = BeautifulSoup(html, 'html.parser')
+                    
+                    # Find search results
+                    result_items = soup.find_all('li', class_='result')
+                    
+                    for item in result_items[:max_results]:
+                        try:
+                            title_elem = item.find('h4')
+                            link_elem = item.find('cite')
+                            desc_elem = item.find('p')
+                            
+                            if title_elem and link_elem:
+                                result = {
+                                    'title': title_elem.get_text().strip(),
+                                    'url': link_elem.get_text().strip(),
+                                    'description': desc_elem.get_text().strip() if desc_elem else '',
+                                    'source': 'ahmia',
+                                    'query': query,
+                                    'found_at': datetime.utcnow().isoformat()
+                                }
+                                results.append(result)
+                        except Exception as e:
+                            logger.error(f"Error parsing result: {e}")
+                            continue
+                            
+        except Exception as e:
+            logger.error(f"Ahmia search failed: {e}")
         
         # Cache results
         self.search_cache[cache_key] = results
-        
         print(f"✅ Ahmia search completed: {len(results)} results")
         return results
     
+    async def close(self):
+        """Close session"""
+        if self.session and not self.session.closed:
+            await self.session.close()
+    
+    def clear_cache(self):
+        """Clear search results cache"""
+        self.search_cache.clear()
+        print("🗑️ Ahmia search cache cleared")
+    
+    def get_search_statistics(self) -> Dict[str, Any]:
+        """Get search statistics"""
+        total_searches = len(self.search_cache)
+        total_results = sum(len(results) for results in self.search_cache.values())
+        
+        return {
+            'total_searches': total_searches,
+            'total_results': total_results,
+            'average_results_per_search': total_results / total_searches if total_searches > 0 else 0,
+            'cache_size': total_searches
+        }
+
     async def search_page(self, query: str, page: int = 1) -> List[Dict[str, Any]]:
         """
         Search a specific page of Ahmia results
@@ -447,75 +485,9 @@ class AhmiaSearch:
             'average_results_per_search': total_results / total_searches if total_searches > 0 else 0,
             'cache_size': total_searches
         }
-"""
-Ahmia.fi search engine integration
-"""
-
-import asyncio
-import aiohttp
-from bs4 import BeautifulSoup
-from typing import List, Dict, Any
-import logging
-
-logger = logging.getLogger(__name__)
-
-class AhmiaSearch:
-    """Ahmia.fi dark web search engine"""
-    
-    def __init__(self):
-        self.base_url = "https://ahmia.fi/search/"
-        self.session = None
-    
-    async def get_session(self):
+async def get_session(self):
         """Get aiohttp session"""
         if self.session is None or self.session.closed:
             timeout = aiohttp.ClientTimeout(total=30)
             self.session = aiohttp.ClientSession(timeout=timeout)
         return self.session
-    
-    async def search(self, query: str, max_results: int = 50) -> List[Dict[str, Any]]:
-        """Search Ahmia for given query"""
-        results = []
-        
-        try:
-            session = await self.get_session()
-            
-            params = {
-                'q': query
-            }
-            
-            async with session.get(self.base_url, params=params) as response:
-                if response.status == 200:
-                    html = await response.text()
-                    soup = BeautifulSoup(html, 'html.parser')
-                    
-                    # Find search results
-                    result_items = soup.find_all('li', class_='result')
-                    
-                    for item in result_items[:max_results]:
-                        try:
-                            title_elem = item.find('h4')
-                            link_elem = item.find('cite')
-                            desc_elem = item.find('p')
-                            
-                            if title_elem and link_elem:
-                                result = {
-                                    'title': title_elem.get_text().strip(),
-                                    'url': link_elem.get_text().strip(),
-                                    'description': desc_elem.get_text().strip() if desc_elem else '',
-                                    'source': 'ahmia'
-                                }
-                                results.append(result)
-                        except Exception as e:
-                            logger.error(f"Error parsing result: {e}")
-                            continue
-                            
-        except Exception as e:
-            logger.error(f"Ahmia search failed: {e}")
-        
-        return results
-    
-    async def close(self):
-        """Close session"""
-        if self.session and not self.session.closed:
-            await self.session.close()

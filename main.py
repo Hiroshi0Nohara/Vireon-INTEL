@@ -75,7 +75,7 @@ def setup_directories():
         'logs',
         'temp'
     ]
-    
+
     for directory in directories:
         Path(directory).mkdir(exist_ok=True)
         logger.info(f"✓ Directory created: {directory}")
@@ -128,50 +128,50 @@ async def main():
         type=str,
         help='Output filename for reports'
     )
-    
+
     args = parser.parse_args()
-    
+
     # Print banner
     print_banner()
-    
+
     # Setup
     setup_directories()
     check_tor_installation()
-    
+
     # Initialize database
     await init_database()
-    
+
     if args.cli:
         # CLI Mode (Robin-style)
         if not args.query:
             print("Error: --query is required in CLI mode")
             sys.exit(1)
-            
+
         from core.ai_client import AIClient
         from core.search.ahmia_search import AhmiaSearch
         from core.analyzers.metadata_extractor import MetadataExtractor
         from utils.report_generator import ReportGenerator
-        
+
         logger.info(f"🔍 Starting CLI investigation: {args.query}")
         logger.info(f"🤖 Using AI model: {args.model}")
         logger.info(f"🧵 Using {args.threads} threads")
-        
+
         # Initialize components
         ai_client = AIClient()
         search_engine = AhmiaSearch()
         metadata_extractor = MetadataExtractor()
         report_generator = ReportGenerator()
-        
+
         # Perform search and analysis
         try:
             # AI-powered query refinement
             refined_query = await ai_client.refine_query(args.query, args.model)
             logger.info(f"🧠 Refined query: {refined_query}")
-            
+
             # Search dark web
             search_results = await search_engine.search(refined_query, max_results=50)
             logger.info(f"🔎 Found {len(search_results)} initial results")
-            
+
             # Extract metadata and analyze
             analyzed_results = []
             for result in search_results:
@@ -182,10 +182,10 @@ async def main():
                     'description': result['description'],
                     'metadata': metadata
                 })
-            
+
             # Generate AI-powered summary
             summary = await ai_client.generate_summary(args.query, analyzed_results, args.model)
-            
+
             # Generate report
             output_file = args.output or f"investigation_{args.query.replace(' ', '_')}"
             report_path = await report_generator.generate_report(
@@ -194,18 +194,18 @@ async def main():
                 summary=summary,
                 filename=output_file
             )
-            
+
             logger.info(f"📊 Investigation complete! Report saved to: {report_path}")
-            
+
         except Exception as e:
             logger.error(f"❌ Investigation failed: {str(e)}")
             sys.exit(1)
-    
+
     else:
         # Web Interface Mode
         logger.info(f"🌐 Starting Vireon-INTEL web interface...")
         logger.info(f"🔗 Access at: http://{args.host}:{args.port}")
-        
+
         # Create and run Flask app
         app = create_app()
         app.run(
