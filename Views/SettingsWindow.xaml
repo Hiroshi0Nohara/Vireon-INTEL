@@ -1,0 +1,304 @@
+<Window x:Class="VireonIntel.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Vireon-INTEL Settings" Height="600" Width="800"
+        WindowStartupLocation="CenterOwner" Background="#252526">
+    
+    <Window.Resources>
+        <Style x:Key="DarkButton" TargetType="Button">
+            <Setter Property="Background" Value="#2D2D30"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#404040"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="5"/>
+        </Style>
+        
+        <Style x:Key="DarkTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#404040"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Margin" Value="5"/>
+        </Style>
+        
+        <Style x:Key="DarkComboBox" TargetType="ComboBox">
+            <Setter Property="Background" Value="#1E1E1E"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#404040"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Margin" Value="5"/>
+        </Style>
+    </Window.Resources>
+    
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        
+        <TabControl Grid.Row="0" Background="#252526" BorderThickness="0">
+            
+            <!-- AI Configuration Tab -->
+            <TabItem Header="AI Configuration" Foreground="White">
+                <ScrollViewer Margin="10">
+                    <StackPanel>
+                        <GroupBox Header="AI Provider Settings" Foreground="White" BorderBrush="#404040" Margin="0,0,0,20">
+                            <Grid Margin="10">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <Label Grid.Row="0" Grid.Column="0" Content="Provider:" Foreground="White"/>
+                                <ComboBox Grid.Row="0" Grid.Column="1" x:Name="ProviderComboBox" Style="{StaticResource DarkComboBox}">
+                                    <ComboBoxItem Content="OpenRouter" IsSelected="True"/>
+                                    <ComboBoxItem Content="OpenAI"/>
+                                    <ComboBoxItem Content="Anthropic"/>
+                                    <ComboBoxItem Content="Custom"/>
+                                </ComboBox>
+                                
+                                <Label Grid.Row="1" Grid.Column="0" Content="Base URL:" Foreground="White"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="BaseUrlTextBox" 
+                                        Text="https://openrouter.ai/api/v1" Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="2" Grid.Column="0" Content="API Key:" Foreground="White"/>
+                                <PasswordBox Grid.Row="2" Grid.Column="1" x:Name="ApiKeyPasswordBox" 
+                                           Background="#1E1E1E" Foreground="White" BorderBrush="#404040" 
+                                           BorderThickness="1" Padding="5" Margin="5"/>
+                                
+                                <Label Grid.Row="3" Grid.Column="0" Content="Model:" Foreground="White"/>
+                                <ComboBox Grid.Row="3" Grid.Column="1" x:Name="ModelComboBox" Style="{StaticResource DarkComboBox}">
+                                    <ComboBoxItem Content="deepseek/deepseek-r1-0528:free" IsSelected="True"/>
+                                    <ComboBoxItem Content="openai/gpt-4o"/>
+                                    <ComboBoxItem Content="anthropic/claude-3.5-sonnet"/>
+                                </ComboBox>
+                                
+                                <Label Grid.Row="4" Grid.Column="0" Content="Max Tokens:" Foreground="White"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" x:Name="MaxTokensTextBox" 
+                                        Text="4000" Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="5" Grid.Column="0" Content="Temperature:" Foreground="White"/>
+                                <Slider Grid.Row="5" Grid.Column="1" x:Name="TemperatureSlider" 
+                                       Minimum="0" Maximum="2" Value="0.7" TickFrequency="0.1" 
+                                       IsSnapToTickEnabled="True" Margin="5"/>
+                            </Grid>
+                        </GroupBox>
+                        
+                        <GroupBox Header="System Prompt" Foreground="White" BorderBrush="#404040">
+                            <TextBox x:Name="SystemPromptTextBox" Height="100" AcceptsReturn="True" 
+                                    VerticalScrollBarVisibility="Auto" Style="{StaticResource DarkTextBox}"
+                                    Text="You are an expert OSINT analyst specializing in dark web investigations. Provide detailed, actionable intelligence while maintaining ethical standards."/>
+                        </GroupBox>
+                        
+                        <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                            <Button Content="Test Connection" Style="{StaticResource DarkButton}" 
+                                   Click="TestConnection_Click" Background="#0E639C"/>
+                            <Button Content="Load Preset" Style="{StaticResource DarkButton}" 
+                                   Click="LoadPreset_Click"/>
+                            <Button Content="Save Preset" Style="{StaticResource DarkButton}" 
+                                   Click="SavePreset_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            
+            <!-- Crawler Settings Tab -->
+            <TabItem Header="Crawler Settings" Foreground="White">
+                <ScrollViewer Margin="10">
+                    <StackPanel>
+                        <GroupBox Header="General Settings" Foreground="White" BorderBrush="#404040" Margin="0,0,0,20">
+                            <Grid Margin="10">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <Label Grid.Row="0" Grid.Column="0" Content="Max Threads:" Foreground="White"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" x:Name="MaxThreadsTextBox" 
+                                        Text="5" Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="1" Grid.Column="0" Content="Max Depth:" Foreground="White"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="MaxDepthTextBox" 
+                                        Text="3" Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="2" Grid.Column="0" Content="Max Pages:" Foreground="White"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="MaxPagesTextBox" 
+                                        Text="1000" Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="3" Grid.Column="0" Content="Request Delay:" Foreground="White"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" x:Name="RequestDelayTextBox" 
+                                        Text="1000" Style="{StaticResource DarkTextBox}" 
+                                        ToolTip="Delay between requests in milliseconds"/>
+                                
+                                <Label Grid.Row="4" Grid.Column="0" Content="User Agent:" Foreground="White"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" x:Name="UserAgentTextBox" 
+                                        Text="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" 
+                                        Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="5" Grid.Column="0" Content="Timeout:" Foreground="White"/>
+                                <TextBox Grid.Row="5" Grid.Column="1" x:Name="TimeoutTextBox" 
+                                        Text="30" Style="{StaticResource DarkTextBox}" 
+                                        ToolTip="Request timeout in seconds"/>
+                            </Grid>
+                        </GroupBox>
+                        
+                        <GroupBox Header="Features" Foreground="White" BorderBrush="#404040">
+                            <StackPanel Margin="10">
+                                <CheckBox x:Name="ExtractEmailsCheckBox" Content="Extract Email Addresses" 
+                                         Foreground="White" IsChecked="True"/>
+                                <CheckBox x:Name="TakeScreenshotsCheckBox" Content="Take Screenshots" 
+                                         Foreground="White" Margin="0,5,0,0"/>
+                                <CheckBox x:Name="FollowRedirectsCheckBox" Content="Follow Redirects" 
+                                         Foreground="White" IsChecked="True" Margin="0,5,0,0"/>
+                                <CheckBox x:Name="ExtractLinksCheckBox" Content="Extract Links" 
+                                         Foreground="White" IsChecked="True" Margin="0,5,0,0"/>
+                                <CheckBox x:Name="VerifyLinksCheckBox" Content="Verify Link Status" 
+                                         Foreground="White" Margin="0,5,0,0"/>
+                                <CheckBox x:Name="SaveContentCheckBox" Content="Save Page Content" 
+                                         Foreground="White" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            
+            <!-- Tor Settings Tab -->
+            <TabItem Header="Tor Settings" Foreground="White">
+                <ScrollViewer Margin="10">
+                    <StackPanel>
+                        <GroupBox Header="Tor Configuration" Foreground="White" BorderBrush="#404040" Margin="0,0,0,20">
+                            <Grid Margin="10">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <Label Grid.Row="0" Grid.Column="0" Content="Tor Path:" Foreground="White"/>
+                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                                    <TextBox x:Name="TorPathTextBox" Width="300" Style="{StaticResource DarkTextBox}"/>
+                                    <Button Content="Browse" Style="{StaticResource DarkButton}" Click="BrowseTorPath_Click"/>
+                                </StackPanel>
+                                
+                                <Label Grid.Row="1" Grid.Column="0" Content="SOCKS Port:" Foreground="White"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="SocksPortTextBox" 
+                                        Text="9050" Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="2" Grid.Column="0" Content="Control Port:" Foreground="White"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="ControlPortTextBox" 
+                                        Text="9051" Style="{StaticResource DarkTextBox}"/>
+                                
+                                <Label Grid.Row="3" Grid.Column="0" Content="Circuit Timeout:" Foreground="White"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" x:Name="CircuitTimeoutTextBox" 
+                                        Text="10" Style="{StaticResource DarkTextBox}" 
+                                        ToolTip="Circuit build timeout in seconds"/>
+                                
+                                <Label Grid.Row="4" Grid.Column="0" Content="New Circuit:" Foreground="White"/>
+                                <TextBox Grid.Row="4" Grid.Column="1" x:Name="NewCircuitTextBox" 
+                                        Text="30" Style="{StaticResource DarkTextBox}" 
+                                        ToolTip="New circuit period in seconds"/>
+                            </Grid>
+                        </GroupBox>
+                        
+                        <GroupBox Header="Identity Management" Foreground="White" BorderBrush="#404040">
+                            <StackPanel Margin="10">
+                                <CheckBox x:Name="RotateIdentityCheckBox" Content="Rotate Identity Automatically" 
+                                         Foreground="White" IsChecked="True"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Label Content="Rotation Interval:" Foreground="White"/>
+                                    <TextBox x:Name="RotationIntervalTextBox" Width="100" Text="300" 
+                                            Style="{StaticResource DarkTextBox}" ToolTip="Seconds between rotations"/>
+                                    <Label Content="seconds" Foreground="White" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                
+                                <Button Content="New Identity Now" Style="{StaticResource DarkButton}" 
+                                       Click="NewIdentity_Click" Background="#0E639C" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            
+            <!-- Database Settings Tab -->
+            <TabItem Header="Database" Foreground="White">
+                <ScrollViewer Margin="10">
+                    <StackPanel>
+                        <GroupBox Header="Database Configuration" Foreground="White" BorderBrush="#404040" Margin="0,0,0,20">
+                            <Grid Margin="10">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                
+                                <Label Grid.Row="0" Grid.Column="0" Content="Database Path:" Foreground="White"/>
+                                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                                    <TextBox x:Name="DatabasePathTextBox" Width="300" Style="{StaticResource DarkTextBox}" IsReadOnly="True"/>
+                                    <Button Content="Change" Style="{StaticResource DarkButton}" Click="ChangeDatabasePath_Click"/>
+                                </StackPanel>
+                                
+                                <Label Grid.Row="1" Grid.Column="0" Content="Auto Cleanup:" Foreground="White"/>
+                                <CheckBox Grid.Row="1" Grid.Column="1" x:Name="AutoCleanupCheckBox" 
+                                         Content="Delete results older than 30 days" Foreground="White" IsChecked="True"/>
+                                
+                                <Label Grid.Row="2" Grid.Column="0" Content="Backup:" Foreground="White"/>
+                                <CheckBox Grid.Row="2" Grid.Column="1" x:Name="AutoBackupCheckBox" 
+                                         Content="Automatic daily backups" Foreground="White" IsChecked="True"/>
+                            </Grid>
+                        </GroupBox>
+                        
+                        <GroupBox Header="Database Management" Foreground="White" BorderBrush="#404040">
+                            <StackPanel Margin="10">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <TextBlock x:Name="DbStatsText" Text="Loading statistics..." Foreground="White" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Backup Now" Style="{StaticResource DarkButton}" Click="BackupDatabase_Click"/>
+                                    <Button Content="Clean Old Data" Style="{StaticResource DarkButton}" Click="CleanDatabase_Click"/>
+                                    <Button Content="Vacuum Database" Style="{StaticResource DarkButton}" Click="VacuumDatabase_Click"/>
+                                    <Button Content="Export Data" Style="{StaticResource DarkButton}" Click="ExportData_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+        
+        <!-- Buttons -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="10">
+            <Button Content="Apply" Style="{StaticResource DarkButton}" Click="Apply_Click" Background="#0E639C"/>
+            <Button Content="OK" Style="{StaticResource DarkButton}" Click="OK_Click" Background="#0E639C"/>
+            <Button Content="Cancel" Style="{StaticResource DarkButton}" Click="Cancel_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

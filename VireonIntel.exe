@@ -1,0 +1,61 @@
+using System;
+using System.Windows;
+using System.IO;
+using System.Diagnostics;
+using System.Threading.Tasks;
+
+namespace VireonIntel
+{
+    /// <summary>
+    /// Interaction logic for App.xaml
+    /// </summary>
+    public partial class App : Application
+    {
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+            
+            // Initialize application directories
+            InitializeDirectories();
+            
+            // Start Python backend
+            StartPythonBackend();
+            
+            // Show main window
+            MainWindow mainWindow = new MainWindow();
+            mainWindow.Show();
+        }
+        
+        private void InitializeDirectories()
+        {
+            string appDataPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VireonIntel");
+            Directory.CreateDirectory(appDataPath);
+            Directory.CreateDirectory(Path.Combine(appDataPath, "Database"));
+            Directory.CreateDirectory(Path.Combine(appDataPath, "Logs"));
+            Directory.CreateDirectory(Path.Combine(appDataPath, "Reports"));
+            Directory.CreateDirectory(Path.Combine(appDataPath, "Screenshots"));
+        }
+        
+        private void StartPythonBackend()
+        {
+            try
+            {
+                ProcessStartInfo startInfo = new ProcessStartInfo
+                {
+                    FileName = "python",
+                    Arguments = "Core/VireonEngine.py",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                
+                Process.Start(startInfo);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to start Python backend: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+}

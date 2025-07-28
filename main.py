@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""
+Vireon-INTEL: AI-Powered Dark Web OSINT Tool Suite
+Main entry point for the application
+
+Based on Robin by Apurv Singh Gautam with 30+ tool integrations
+Educational and lawful investigative purposes only
+"""
+
+import os
+import sys
+import asyncio
+import argparse
+import logging
+from pathlib import Path
+
+# Add current directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent))
+
+from app import create_app
+from config import Config
+from utils.database import init_database
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.FileHandler('vireon_intel.log'),
+        logging.StreamHandler(sys.stdout)
+    ]
+)
+
+logger = logging.getLogger(__name__)
+
+def print_banner():
+    """Print application banner"""
+    banner = """
+╦  ╦╦╦═╗╔═╗╔═╗╔╗╔   ╦╔╗╔╔╦╗╔═╗╦  
+╚╗╔╝║╠╦╝║╣ ║ ║║║║───║║║║ ║ ║╣ ║  
+ ╚╝ ╩╩╚═╚═╝╚═╝╝╚╝   ╩╝╚╝ ╩ ╚═╝╩═╝
+
+AI-Powered Dark Web OSINT Tool Suite
+Based on Robin + 30+ Integrated Tools
+Version 1.0.0
+
+⚠️  EDUCATIONAL USE ONLY ⚠️
+This tool is for lawful investigative purposes only.
+Users must comply with all relevant laws and policies.
+    """
+    print(banner)
+
+def check_tor_installation():
+    """Check if Tor is installed and accessible"""
+    try:
+        import subprocess
+        result = subprocess.run(['tor', '--version'], 
+                              capture_output=True, text=True, timeout=5)
+        if result.returncode == 0:
+            logger.info("✓ Tor installation verified")
+            return True
+        else:
+            logger.warning("⚠ Tor not found in PATH")
+            return False
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        logger.warning("⚠ Tor not found. Please install Tor for full functionality")
+        return False
+
+def setup_directories():
+    """Create necessary directories"""
+    directories = [
+        'data',
+        'reports',
+        'screenshots',
+        'logs',
+        'temp'
+    ]
+    
+    for directory in directories:
+        Path(directory).mkdir(exist_ok=True)
+        logger.info(f"✓ Directory created: {directory}")
+
+async def main():
+    """Main application entry point"""
+    parser = argparse.ArgumentParser(
+        description='Vireon-INTEL: AI-Powered Dark Web OSINT Tool Suite'
+    )
+    parser.add_argument(
+        '--port', '-p', 
+        type=int, 
+        default=5000,
+        help='Port to run the web interface (default: 5000)'
+    )
+    parser.add_argument(
+        '--host', 
+        default='0.0.0.0',
+        help='Host to bind to (default: 0.0.0.0)'
+    )
+    parser.add_argument(
+        '--debug', 
+        action='store_true',
+        help='Enable debug mode'
+    )
+    parser.add_argument(
+        '--cli', 
+        action='store_true',
+        help='Run in CLI mode (Robin-style)'
+    )
+    parser.add_argument(
+        '--query', '-q',
+        type=str,
+        help='Search query for CLI mode'
+    )
+    parser.add_argument(
+        '--model', '-m',
+        type=str,
+        default='deepseek/deepseek-r1-0528:free',
+        help='AI model to use (default: deepseek/deepseek-r1-0528:free)'
+    )
+    parser.add_argument(
+        '--threads', '-t',
+        type=int,
+        default=5,
+        help='Number of concurrent threads (default: 5)'
+    )
+    parser.add_argument(
+        '--output', '-o',
+        type=str,
+        help='Output filename for reports'
+    )
+    
+    args = parser.parse_args()
+    
+    # Print banner
+    print_banner()
+    
+    # Setup
+    setup_directories()
+    check_tor_installation()
+    
+    # Initialize database
+    await init_database()
+    
+    if args.cli:
+        # CLI Mode (Robin-style)
+        if not args.query:
+            print("Error: --query is required in CLI mode")
+            sys.exit(1)
+            
+        from core.ai_client import AIClient
+        from core.search.ahmia_search import AhmiaSearch
+        from core.analyzers.metadata_extractor import MetadataExtractor
+        from utils.report_generator import ReportGenerator
+        
+        logger.info(f"🔍 Starting CLI investigation: {args.query}")
+        logger.info(f"🤖 Using AI model: {args.model}")
+        logger.info(f"🧵 Using {args.threads} threads")
+        
+        # Initialize components
+        ai_client = AIClient()
+        search_engine = AhmiaSearch()
+        metadata_extractor = MetadataExtractor()
+        report_generator = ReportGenerator()
+        
+        # Perform search and analysis
+        try:
+            # AI-powered query refinement
+            refined_query = await ai_client.refine_query(args.query, args.model)
+            logger.info(f"🧠 Refined query: {refined_query}")
+            
+            # Search dark web
+            search_results = await search_engine.search(refined_query, max_results=50)
+            logger.info(f"🔎 Found {len(search_results)} initial results")
+            
+            # Extract metadata and analyze
+            analyzed_results = []
+            for result in search_results:
+                metadata = await metadata_extractor.extract(result['url'])
+                analyzed_results.append({
+                    'url': result['url'],
+                    'title': result['title'],
+                    'description': result['description'],
+                    'metadata': metadata
+                })
+            
+            # Generate AI-powered summary
+            summary = await ai_client.generate_summary(args.query, analyzed_results, args.model)
+            
+            # Generate report
+            output_file = args.output or f"investigation_{args.query.replace(' ', '_')}"
+            report_path = await report_generator.generate_report(
+                query=args.query,
+                results=analyzed_results,
+                summary=summary,
+                filename=output_file
+            )
+            
+            logger.info(f"📊 Investigation complete! Report saved to: {report_path}")
+            
+        except Exception as e:
+            logger.error(f"❌ Investigation failed: {str(e)}")
+            sys.exit(1)
+    
+    else:
+        # Web Interface Mode
+        logger.info(f"🌐 Starting Vireon-INTEL web interface...")
+        logger.info(f"🔗 Access at: http://{args.host}:{args.port}")
+        
+        # Create and run Flask app
+        app = create_app()
+        app.run(
+            host=args.host,
+            port=args.port,
+            debug=args.debug,
+            threaded=True
+        )
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        logger.info("👋 Vireon-INTEL shutdown requested by user")
+        sys.exit(0)
+    except Exception as e:
+        logger.error(f"💥 Fatal error: {str(e)}")
+        sys.exit(1)

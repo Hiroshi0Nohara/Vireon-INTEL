@@ -1,0 +1,371 @@
+"""
+Flask application factory and routes for Vireon-INTEL web interface
+"""
+
+import os
+import json
+import asyncio
+from datetime import datetime
+from flask import Flask, render_template, request, jsonify, send_from_directory
+from werkzeug.utils import secure_filename
+
+from config import Config
+from models import Investigation, AIModel, CrawlResult
+from core.ai_client import AIClient
+from core.tor_manager import TorManager
+from core.search.ahmia_search import AhmiaSearch
+from core.search.torch_search import TorchSearch
+from core.crawlers.torbot_crawler import TorBotCrawler
+from core.crawlers.onion_crawler import OnionCrawler
+from core.crawlers.forum_scraper import ForumScraper
+from core.analyzers.metadata_extractor import MetadataExtractor
+from core.analyzers.email_extractor import EmailExtractor
+from core.analyzers.link_verifier import LinkVerifier
+from utils.database import get_db
+from utils.report_generator import ReportGenerator
+from utils.screenshot_capture import ScreenshotCapture
+
+def create_app():
+    """Create and configure Flask application"""
+    app = Flask(__name__, 
+                static_folder='static',
+                template_folder='templates')
+    
+    app.config.from_object(Config)
+    
+    # Initialize components
+    ai_client = AIClient()
+    tor_manager = TorManager()
+    search_engines = {
+        'ahmia': AhmiaSearch(),
+        'torch': TorchSearch()
+    }
+    crawlers = {
+        'torbot': TorBotCrawler(),
+        'onion': OnionCrawler(),
+        'forum': ForumScraper()
+    }
+    analyzers = {
+        'metadata': MetadataExtractor(),
+        'email': EmailExtractor(),
+        'link_verifier': LinkVerifier()
+    }
+    report_generator = ReportGenerator()
+    screenshot_capture = ScreenshotCapture()
+    
+    @app.route('/')
+    def index():
+        """Main dashboard page"""
+        return render_template('dashboard.html')
+    
+    @app.route('/api/status')
+    def status():
+        """Get system status"""
+        return jsonify({
+            'status': 'online',
+            'timestamp': datetime.utcnow().isoformat(),
+            'tor_status': tor_manager.is_connected(),
+            'version': '1.0.0'
+        })
+    
+    @app.route('/api/ai/models', methods=['GET'])
+    def get_ai_models():
+        """Get available AI models"""
+        return jsonify({
+            'models': [
+                {
+                    'id': 'deepseek/deepseek-r1-0528:free',
+                    'name': 'DeepSeek R1-0528 (Free)',
+                    'provider': 'OpenRouter',
+                    'free': True
+                },
+                {
+                    'id': 'openai/gpt-4o',
+                    'name': 'GPT-4o',
+                    'provider': 'OpenAI',
+                    'free': False
+                },
+                {
+                    'id': 'anthropic/claude-3-5-sonnet',
+                    'name': 'Claude 3.5 Sonnet',
+                    'provider': 'Anthropic',
+                    'free': False
+                },
+                {
+                    'id': 'google/gemini-2-flash',
+                    'name': 'Gemini 2.0 Flash',
+                    'provider': 'Google',
+                    'free': False
+                }
+            ]
+        })
+    
+    @app.route('/api/ai/config', methods=['GET', 'POST'])
+    def ai_config():
+        """Get or update AI configuration"""
+        db = get_db()
+        
+        if request.method == 'GET':
+            config = db.execute(
+                'SELECT * FROM ai_configs ORDER BY created_at DESC LIMIT 1'
+            ).fetchone()
+            
+            if config:
+                return jsonify({
+                    'provider': config['provider'],
+                    'model_name': config['model_name'],
+                    'base_url': config['base_url'],
+                    'api_key': '***' if config['api_key'] else None
+                })
+            else:
+                return jsonify({
+                    'provider': 'openrouter',
+                    'model_name': 'deepseek/deepseek-r1-0528:free',
+                    'base_url': 'https://openrouter.ai/api/v1',
+                    'api_key': None
+                })
+        
+        elif request.method == 'POST':
+            data = request.get_json()
+            
+            db.execute('''
+                INSERT INTO ai_configs (provider, model_name, base_url, api_key, created_at)
+                VALUES (?, ?, ?, ?, ?)
+            ''', (
+                data.get('provider'),
+                data.get('model_name'),
+                data.get('base_url'),
+                data.get('api_key'),
+                datetime.utcnow()
+            ))
+            db.commit()
+            
+            return jsonify({'message': 'AI configuration updated successfully'})
+    
+    @app.route('/api/investigate', methods=['POST'])
+    def start_investigation():
+        """Start a new OSINT investigation"""
+        data = request.get_json()
+        query = data.get('query', '').strip()
+        
+        if not query:
+            return jsonify({'error': 'Query is required'}), 400
+        
+        # Create investigation record
+        db = get_db()
+        cursor = db.execute('''
+            INSERT INTO investigations (query, status, created_at)
+            VALUES (?, ?, ?)
+        ''', (query, 'running', datetime.utcnow()))
+        db.commit()
+        
+        investigation_id = cursor.lastrowid
+        
+        # Start investigation in background
+        asyncio.create_task(run_investigation(
+            investigation_id, 
+            query, 
+            data.get('options', {})
+        ))
+        
+        return jsonify({
+            'investigation_id': investigation_id,
+            'message': 'Investigation started successfully'
+        })
+    
+    @app.route('/api/investigations')
+    def get_investigations():
+        """Get all investigations"""
+        db = get_db()
+        investigations = db.execute('''
+            SELECT * FROM investigations 
+            ORDER BY created_at DESC 
+            LIMIT 50
+        ''').fetchall()
+        
+        return jsonify([dict(inv) for inv in investigations])
+    
+    @app.route('/api/investigations/<int:investigation_id>')
+    def get_investigation(investigation_id):
+        """Get specific investigation details"""
+        db = get_db()
+        investigation = db.execute('''
+            SELECT * FROM investigations WHERE id = ?
+        ''', (investigation_id,)).fetchone()
+        
+        if not investigation:
+            return jsonify({'error': 'Investigation not found'}), 404
+        
+        # Get results
+        results = db.execute('''
+            SELECT * FROM crawl_results WHERE investigation_id = ?
+        ''', (investigation_id,)).fetchall()
+        
+        return jsonify({
+            'investigation': dict(investigation),
+            'results': [dict(result) for result in results]
+        })
+    
+    @app.route('/api/investigations/<int:investigation_id>/report')
+    def download_report(investigation_id):
+        """Download investigation report"""
+        report_path = f"reports/investigation_{investigation_id}_report.json"
+        
+        if os.path.exists(report_path):
+            return send_from_directory('reports', f'investigation_{investigation_id}_report.json')
+        else:
+            return jsonify({'error': 'Report not found'}), 404
+    
+    @app.route('/api/tools')
+    def get_tools():
+        """Get available OSINT tools"""
+        return jsonify({
+            'search_engines': [
+                {'id': 'ahmia', 'name': 'Ahmia', 'description': 'Tor hidden service search'},
+                {'id': 'torch', 'name': 'TORCH', 'description': 'Tor search engine'}
+            ],
+            'crawlers': [
+                {'id': 'torbot', 'name': 'TorBot', 'description': 'Fast .onion crawler'},
+                {'id': 'onion', 'name': 'OnionCrawler', 'description': 'Comprehensive site crawler'},
+                {'id': 'forum', 'name': 'ForumScraper', 'description': 'Specialized forum scraper'}
+            ],
+            'analyzers': [
+                {'id': 'metadata', 'name': 'Metadata Extractor', 'description': 'Extract page metadata'},
+                {'id': 'email', 'name': 'Email Extractor', 'description': 'Find email addresses'},
+                {'id': 'link_verifier', 'name': 'Link Verifier', 'description': 'Verify link status'}
+            ]
+        })
+    
+    @app.route('/api/tor/status')
+    def tor_status():
+        """Get Tor connection status"""
+        return jsonify({
+            'connected': tor_manager.is_connected(),
+            'circuit_id': tor_manager.get_circuit_id() if tor_manager.is_connected() else None,
+            'ip_address': tor_manager.get_current_ip() if tor_manager.is_connected() else None
+        })
+    
+    @app.route('/api/tor/new-identity', methods=['POST'])
+    def new_tor_identity():
+        """Request new Tor identity"""
+        success = tor_manager.new_identity()
+        return jsonify({
+            'success': success,
+            'message': 'New identity requested' if success else 'Failed to request new identity'
+        })
+    
+    async def run_investigation(investigation_id, query, options):
+        """Run investigation in background"""
+        db = get_db()
+        
+        try:
+            # AI-powered query refinement
+            refined_query = await ai_client.refine_query(query)
+            
+            # Update investigation with refined query
+            db.execute('''
+                UPDATE investigations 
+                SET refined_query = ?, status = ? 
+                WHERE id = ?
+            ''', (refined_query, 'searching', investigation_id))
+            db.commit()
+            
+            # Search across multiple engines
+            all_results = []
+            for engine_name, engine in search_engines.items():
+                try:
+                    results = await engine.search(refined_query, max_results=25)
+                    all_results.extend(results)
+                except Exception as e:
+                    print(f"Search engine {engine_name} failed: {e}")
+            
+            # Remove duplicates
+            unique_results = {}
+            for result in all_results:
+                unique_results[result['url']] = result
+            
+            results = list(unique_results.values())
+            
+            # Update status
+            db.execute('''
+                UPDATE investigations 
+                SET status = ?, results_count = ? 
+                WHERE id = ?
+            ''', ('analyzing', len(results), investigation_id))
+            db.commit()
+            
+            # Analyze results
+            analyzed_results = []
+            for result in results[:50]:  # Limit to 50 for performance
+                try:
+                    # Extract metadata
+                    metadata = await analyzers['metadata'].extract(result['url'])
+                    
+                    # Extract emails
+                    emails = await analyzers['email'].extract(result['url'])
+                    
+                    # Verify link
+                    link_status = await analyzers['link_verifier'].verify(result['url'])
+                    
+                    analyzed_result = {
+                        **result,
+                        'metadata': metadata,
+                        'emails': emails,
+                        'link_status': link_status,
+                        'analyzed_at': datetime.utcnow().isoformat()
+                    }
+                    
+                    analyzed_results.append(analyzed_result)
+                    
+                    # Save to database
+                    db.execute('''
+                        INSERT INTO crawl_results (
+                            investigation_id, url, title, description, 
+                            metadata, emails, link_status, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (
+                        investigation_id,
+                        result['url'],
+                        result.get('title', ''),
+                        result.get('description', ''),
+                        json.dumps(metadata),
+                        json.dumps(emails),
+                        link_status,
+                        datetime.utcnow()
+                    ))
+                    
+                except Exception as e:
+                    print(f"Analysis failed for {result['url']}: {e}")
+            
+            db.commit()
+            
+            # Generate AI summary
+            summary = await ai_client.generate_summary(query, analyzed_results)
+            
+            # Generate report
+            report_path = await report_generator.generate_report(
+                query=query,
+                results=analyzed_results,
+                summary=summary,
+                filename=f"investigation_{investigation_id}_report"
+            )
+            
+            # Update investigation as completed
+            db.execute('''
+                UPDATE investigations 
+                SET status = ?, summary = ?, report_path = ?, completed_at = ?
+                WHERE id = ?
+            ''', ('completed', summary, report_path, datetime.utcnow(), investigation_id))
+            db.commit()
+            
+        except Exception as e:
+            # Mark investigation as failed
+            db.execute('''
+                UPDATE investigations 
+                SET status = ?, error_message = ?
+                WHERE id = ?
+            ''', ('failed', str(e), investigation_id))
+            db.commit()
+            print(f"Investigation {investigation_id} failed: {e}")
+    
+    return app
