@@ -3,8 +3,9 @@
 Running log of what has been done and what is pending. Updated continuously.
 
 ## Current state
-- Branch: `arena/01a01b56-vireon-intel` · PR #1 OPEN against `main` (85 files, +7468/−330)
-- Head commit: `9fe2c83` — 81 tests passing
+- Branch: `arena/01a01b56-vireon-intel` · PR #1 OPEN against `main`
+- Latest: `c0961d4` — 97 tests passing
+- Live server running current code; /api/system/health reports healthy, 8 engines, 347 onion sites
 - App boots, all core endpoints return 200 (verified this session)
 
 ## Verified this session
