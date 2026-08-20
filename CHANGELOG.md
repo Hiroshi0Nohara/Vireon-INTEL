@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.0.3 — Cross-verification pass (TorBoT / onioff / darkdump / darknet_forum / onion-crawler)
+
+### Real gaps found and fixed
+1. **TorBoT exposure probing.** `core/crawlers/torbot_crawler.py` gained
+   `probe_exposures()`: probes a target for publicly-exposed `.git/config`,
+   `.svn`, `.htaccess`, `robots.txt`, `web.config` (TorBoT's signature ops-sec
+   check), capturing leaked content and distinguishing soft-404s.
+2. **onioff bare-.onion tolerance + title capture.** `seed_loader` now accepts
+   bare `.onion` hosts (no scheme) and normalizes to `http://`, matching
+   onioff's `readFile`. `link_verifier.verify_detailed` now extracts the page
+   `<title>` (onioff reports title alongside ACTIVE/INACTIVE status).
+3. **darknet_forum exponential-backoff retry.** Added `core/retry.py`
+   (`retry_with_exponential_backoff` sync + `retry_async`) as a reusable policy.
+
+### Verified-correct (already covered, no change)
+- darkdump: keyword-frequency + sentiment already in `ContentAnalyzer`.
+- onion-crawler: Tor-SOCKS requests pattern already in `tor_manager`.
+
+### Fixture-based cross-verification tests
+`tests/test_cross_verify_scrape.py` (11 tests): TorBoT exposure probe presence/
+structure, onioff bare-onion normalization + title in verifier, darkdump
+sentiment/keywords coverage, retry decorator behaviour (sync + async), and
+tor_manager socks5h pattern.
+
+# Changelog
+
 ## 1.0.3 — Cross-verification pass (OnionIngestor / darc / midnight_sea)
 
 ### Real gaps found and fixed

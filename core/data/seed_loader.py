@@ -15,10 +15,27 @@ logger = logging.getLogger(__name__)
 
 _ONION_URL_RE = re.compile(r"https?://[a-z2-7]{16,56}\.onion(?:[/?#][^\s\"']*)?",
                            re.IGNORECASE)
+# Cross-verified against onioff: accept bare .onion hosts without a scheme too.
+_BARE_ONION_RE = re.compile(r"\b[a-z2-7]{16,56}\.onion\b", re.IGNORECASE)
 
 
 def extract_onion_urls(text: str) -> List[str]:
-    return sorted({m.rstrip(".,;:)]}>").lower() for m in _ONION_URL_RE.findall(text)})
+    found = {m.rstrip(".,;:)]}>").lower() for m in _ONION_URL_RE.findall(text)}
+    return sorted(found)
+
+
+def _extract_onions_in_line(line: str):
+    """Yield onion URLs in a line, normalizing bare .onion hosts to http://."""
+    for m in _ONION_URL_RE.findall(line):
+        yield m.rstrip(".,;:)]}>").lower()
+    # Bare hostnames (onioff tolerance): only when they are standalone tokens,
+    # not already part of an http URL.
+    for m in _BARE_ONION_RE.finditer(line):
+        start = max(0, m.start() - 6)
+        before = line[start:m.start()]
+        if "://" in before or "http" in before.lower():
+            continue
+        yield "http://" + m.group(0).lower()
 
 
 def parse_seed_file(path: str) -> List[Dict[str, str]]:
@@ -37,7 +54,7 @@ def parse_seed_file(path: str) -> List[Dict[str, str]]:
             if h:
                 category = h.lower().replace(" ", "_")
             continue
-        for url in _ONION_URL_RE.findall(line):
+        for url in _extract_onions_in_line(line):
             url = url.rstrip(".,;:)]}>").lower()
             if url in seen:
                 continue

@@ -74,6 +74,19 @@ class LinkVerifier:
                 
                 # Server information
                 server = headers.get('server', 'unknown')
+
+                # Extract <title> (cross-verified against onioff: active .onion
+                # inspection reports the page title alongside status).
+                title = ''
+                try:
+                    body = await response.text()
+                    import re as _re
+                    m = _re.search(r'<title[^>]*>(.*?)</title>', body[:200000],
+                                   _re.IGNORECASE | _re.DOTALL)
+                    if m:
+                        title = _re.sub(r'\s+', ' ', m.group(1)).strip()[:200]
+                except Exception:
+                    title = ''
                 
                 return {
                     'url': url,
@@ -81,6 +94,7 @@ class LinkVerifier:
                     'status_code': status_code,
                     'response_time': round(response_time, 2),
                     'is_onion': is_onion,
+                    'title': title,
                     'content_type': content_type,
                     'content_length': content_length,
                     'server': server,

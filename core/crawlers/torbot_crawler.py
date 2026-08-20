@@ -326,7 +326,42 @@ class TorBotCrawler:
             timeout = aiohttp.ClientTimeout(total=30, connect=10)
             self.session = aiohttp.ClientSession(timeout=timeout)
         return self.session
-    
+
+    async def probe_exposures(self, url: str) -> Dict[str, Any]:
+        """Probe for exposed dev/config endpoints (cross-verified against TorBoT).
+
+        TorBoT checks a target for publicly-exposed `.git`, `.svn`, `.htaccess`
+        and `robots.txt`. This reports which are exposed and captures any
+        leaked config/robots content. Purely passive HEAD/GET checks.
+        """
+        base = url.rstrip('/')
+        probes = {
+            '.git/config': 'git_config',
+            '.svn/entries': 'svn_entries',
+            '.htaccess': 'htaccess',
+            'robots.txt': 'robots_txt',
+            'web.config': 'web_config',
+        }
+        result = {'exposed': [], 'content': {}, 'checked_at': datetime.utcnow().isoformat()}
+        session = await self.get_session()
+        for path, key in probes.items():
+            try:
+                async with session.get(f"{base}/{path}",
+                                       timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    if resp.status == 200:
+                        body = await resp.text()
+                        # A 200 with a small, non-HTML body strongly indicates exposure.
+                        is_html = '<html' in body[:200].lower() or '<!doctype' in body[:200].lower()
+                        if body.strip() and not is_html:
+                            result['exposed'].append({'path': path, 'key': key})
+                            result['content'][key] = body[:2000]
+                        elif resp.status == 200:
+                            result['exposed'].append({'path': path, 'key': key,
+                                                      'note': '200 but HTML (likely soft-404)'})
+            except Exception:
+                continue
+        return result
+
     def extract_domain(self, url: str) -> str:
         """Extract domain from URL"""
         try:
