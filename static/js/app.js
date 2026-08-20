@@ -143,7 +143,8 @@ class VireonIntel {
                 this.loadDirectory(),
                 this.loadMonitorKeywords(),
                 this.loadMonitorAlerts(),
-                this.loadLicenseStatus()
+                this.loadLicenseStatus(),
+                this.loadResearchHistory()
             ]);
         } catch (error) {
             console.error('Error loading initial data:', error);
@@ -1207,6 +1208,28 @@ class VireonIntel {
             document.getElementById('researchSources').innerHTML=(d.sources||[]).map((s,i)=>`<div id="source${i+1}" class="activity-item" style="font-size:.9rem;scroll-margin-top:60px;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
             document.getElementById('researchAnswer').innerHTML=this._renderMarkdown(d.answer||'');
         }catch(e){ document.getElementById('researchAnswer').innerHTML='<p style="color:var(--danger-color);">Research failed.</p>'; }
+    }
+    async loadResearchHistory() {
+        try {
+            const d = await (await fetch('/api/research/history?limit=10')).json();
+            const c = document.getElementById('researchHistory');
+            if(!c) return;
+            const hist = d.history||[];
+            if(!hist.length){ c.innerHTML='<p style="opacity:.6;">No research yet.</p>'; return; }
+            c.innerHTML = hist.map(h=>`<div class="activity-item" style="font-size:.9rem;">
+                <strong>${h.query||''}</strong>
+                <div style="font-size:.8rem;opacity:.7;">${h.created_at} · ${h.candidate_count||0} candidates</div>
+                <button class="btn btn-secondary btn-sm" data-rid="${h.id}">View</button>
+            </div>`).join('');
+            c.querySelectorAll('[data-rid]').forEach(b=>b.addEventListener('click', async ()=>{
+                try{
+                    const d2 = await (await fetch('/api/research/history/'+b.dataset.rid)).json();
+                    document.getElementById('researchAnswer').innerHTML = this._renderMarkdown(d2.answer||'');
+                    document.getElementById('researchSources').innerHTML = (d2.sources||[]).map((s,i)=>
+                        `<div id="source${i+1}" class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a></div></div>`).join('')||'<p style="opacity:.6;">No sources.</p>';
+                }catch(e){ console.error(e); }
+            }));
+        } catch(e){ console.error('loadResearchHistory failed', e); }
     }
     // Lightweight markdown renderer (headings, bold, italics, lists, code,
     // and inline [n] citations as links to the sources shown above).
