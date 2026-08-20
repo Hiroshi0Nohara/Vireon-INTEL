@@ -1,0 +1,53 @@
+# Vireon-INTEL — Blueprint Gap Analysis & Roadmap
+
+Mapping the 147-section Master Blueprint to the current implementation.
+Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing items prioritized)
+
+## Already implemented (verified this session)
+- ✅ One-product unified backend (no separate tool tabs/buttons for upstream projects)
+- ✅ Deep Research UI (Perplexity-style question box, cited answer, sources drawer)
+- ✅ Custom AI provider config from UI (provider/model/base_url/key; masked; test)
+- ✅ OpenAI-compatible provider adapter + Google/Anthropic/OpenRouter
+- ✅ Full-text index (SQLite FTS5), local-first + indexed (not live-only)
+- ✅ Reranking engine (embedding-style relevance)
+- ✅ Context compiler / token-budget (ContextWindowManager) — §46/47/48
+- ✅ Citation engine — full URLs, no placeholders (§62/64), format_answer guarantee
+- ✅ Onion discovery (seed_loader), onion URL model (§14)
+- ✅ Tor layer abstraction + health (§15/16)
+- ✅ Acquisition fabric: HTTP → browser(playwright/puppeteer/selenium) → static (§17)
+- ✅ Browser escalation + challenge detection + wait/retry (§20, §19, §58) — detects, does not defeat CAPTCHA
+- ✅ Forum-aware + pagination traversal (Dread) (§21/22, §24)
+- ✅ Watchlists/monitoring + alerts (§69/70)
+- ✅ Investigation persistence (§66), crash checkpoint (§74 partial)
+- ✅ Screenshot/evidence capture (§17), metadata extraction, IOC/entity extraction (§38 partial)
+- ✅ Diagnostics/health (§115/116), security headers, secret hygiene (no hardcoded keys)
+- ✅ Cross-platform installers + CD dist (§82/83/84/85), no Docker requirement
+- ✅ Playwright + Puppeteer browser runtime (§54/55)
+- ✅ Idempotency via content hash (FNV-1a native) + URL dedup (§75 partial)
+
+## Highest-value gaps to implement (prioritized)
+1. 🔶 **Evidence & Claim model with provenance + citation validation** (§43/44/124/106, P1)
+   — claims must be linked to stored evidence; validator rejects unsupported claims.
+2. 🔶 **Duplicate / near-duplicate detection** (§31/32/134) — content-hash + SimHash, mirror detection,
+   independent-source counting (not page count).
+3. 🔶 **Research Planner + query expansion** (§11/12/90/91) — typed research object, subquestions,
+   expansions linked to source query, progress event stream.
+4. 🔶 **Contradiction detection** (§45/62) — group conflicting claims, surface in answer.
+5. 🔶 **Entity resolution + knowledge graph** (§39/40/93) — Person/Org/Alias/Site/URL/Thread/Post nodes,
+   relationship edges with evidence pointers.
+6. 🔶 **Temporal index + historical versioning** (§41/42) — first_seen/last_seen, page-change diffs.
+7. 🔶 **Corroboration / source-lineage** (§32/60/135) — distinguish independent sources from copies.
+8. 🔶 **SBOM + third-party manifest + dependency pinning** (§100/101/102/119) — compliance artifacts.
+9. 🔶 **Backup/restore + investigation package** (§72/113/114) — `.vireon-investigation/` portable package.
+10. 🔶 **Source reliability + evidence strength model** (§59/125) — authority/originality/independence dims.
+
+## Non-negotiable quality rules (§144) — status
+- No fabricated sources ✅ · no fake progress ⬜(implement real event stream) · no hidden truncation ✅
+- No silent-failure-as-no-result ✅ · no hardcoded keys ✅ · no source-editing ✅
+- No unbounded browser spawn 🔶(bounds exist; enforce per-resource) · no whole-corpus-to-LLM ✅
+- No duplicates-as-corroboration 🔶(implement) · no provenance loss ✅ · no single-vendor ✅
+- No GPU requirement ✅ · no mandatory Docker ✅ · no silent evidence deletion ⬜(storage pressure)
+
+## Next implementation batch
+Implement gaps #1 (evidence/claim + citation validation), #2 (dedup/independence),
+#3 (planner + query expansion), #4 (contradiction), and #8 (SBOM/manifest).

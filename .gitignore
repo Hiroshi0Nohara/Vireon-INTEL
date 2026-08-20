@@ -216,6 +216,8 @@ geckodriver.log
 # Large data files
 *.csv
 *.json
+!api/openapi.json
+!schemas/
 !small_example.json
 !sample_data.json
 

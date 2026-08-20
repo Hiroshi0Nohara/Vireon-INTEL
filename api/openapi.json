@@ -1,0 +1,41 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Vireon-INTEL API",
+    "version": "1.0.2",
+    "description": "AI-native dark-web OSINT ingestion, indexing, monitoring, deep-research and reporting engine. Passive read/index/present only."
+  },
+  "servers": [{ "url": "/" }],
+  "paths": {
+    "/api/status": { "get": { "operationId": "getStatus", "responses": { "200": { "description": "Service online" } } } },
+    "/api/system/health": { "get": { "operationId": "getHealth", "responses": { "200": { "description": "Subsystem readiness" } } } },
+    "/api/docs": { "get": { "operationId": "apiDocs", "responses": { "200": { "description": "Endpoint list" } } } },
+    "/api/openapi.json": { "get": { "operationId": "apiSpec", "responses": { "200": { "description": "OpenAPI spec" } } } },
+    "/api/investigate": { "post": { "operationId": "startInvestigation", "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "query": { "type": "string" }, "options": { "type": "object" } }, "required": ["query"] } } } }, "responses": { "200": { "description": "Investigation started" } } } },
+    "/api/investigations": { "get": { "operationId": "listInvestigations", "responses": { "200": { "description": "List" } } } },
+    "/api/investigations/{id}": { "get": { "operationId": "getInvestigation", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "Detail" } } } },
+    "/api/investigations/{id}/report/pdf": { "get": { "operationId": "reportPdf", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "PDF", "content": { "application/pdf": {} } } } } },
+    "/api/investigations/{id}/report/csv": { "get": { "operationId": "reportCsv", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "CSV" } } } },
+    "/api/research": { "post": { "operationId": "research", "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "query": { "type": "string" }, "mode": { "type": "string" }, "persist": { "type": "boolean" }, "max_context_tokens": { "type": "integer" } }, "required": ["query"] } } } }, "responses": { "200": { "description": "Cited answer + sources" } } } },
+    "/api/research/stream": { "post": { "operationId": "researchStream", "responses": { "200": { "description": "SSE event stream" } } } },
+    "/api/research/engines": { "get": { "operationId": "researchEngines", "responses": { "200": { "description": "Engines + workers" } } } },
+    "/api/research/history": { "get": { "operationId": "researchHistory", "responses": { "200": { "description": "History" } } } },
+    "/api/research/history/{id}": { "get": { "operationId": "researchHistoryDetail", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "Detail" } } } },
+    "/api/local/search": { "get": { "operationId": "localSearch", "parameters": [{ "name": "q", "in": "query", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "FTS results" } } } },
+    "/api/local/stats": { "get": { "operationId": "localStats", "responses": { "200": { "description": "Index stats" } } } },
+    "/api/local/ingest": { "post": { "operationId": "localIngest", "responses": { "200": { "description": "Ingest" } } } },
+    "/api/directory": { "get": { "operationId": "listDirectory", "responses": { "200": { "description": "Onion directory" } } } },
+    "/api/seed/load": { "post": { "operationId": "loadSeeds", "responses": { "200": { "description": "Seeds loaded" } } } },
+    "/api/analyze/iocs": { "post": { "operationId": "analyzeIocs", "responses": { "200": { "description": "IOC extraction" } } } },
+    "/api/monitor/keywords": { "get": { "operationId": "listKeywords", "responses": { "200": { "description": "Keywords" } } }, "post": { "operationId": "addKeyword", "responses": { "200": { "description": "Added" } } } },
+    "/api/monitor/scan": { "post": { "operationId": "runScan", "responses": { "200": { "description": "Scan" } } } },
+    "/api/monitor/alerts": { "get": { "operationId": "listAlerts", "responses": { "200": { "description": "Alerts" } } } },
+    "/api/license/status": { "get": { "operationId": "licenseStatus", "responses": { "200": { "description": "Status" } } } },
+    "/api/license/activate": { "post": { "operationId": "activateLicense", "responses": { "200": { "description": "Activated" } } } },
+    "/api/license/info": { "get": { "operationId": "licenseInfo", "responses": { "200": { "description": "Info" } } } },
+    "/api/hs/probe": { "post": { "operationId": "hsProbe", "responses": { "200": { "description": "Hidden-service telemetry" } } } },
+    "/api/crawl/crawl4ai": { "post": { "operationId": "crawl4ai", "responses": { "200": { "description": "crawl4ai result" } } } },
+    "/api/ai/config": { "get": { "operationId": "getAiConfig", "responses": { "200": { "description": "AI config" } } }, "post": { "operationId": "setAiConfig", "responses": { "200": { "description": "Updated" } } } },
+    "/api/ai/test": { "post": { "operationId": "testAi", "responses": { "200": { "description": "Test" } } } }
+  }
+}
