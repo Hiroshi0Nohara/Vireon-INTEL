@@ -33,6 +33,21 @@ def _try_playwright():
         return False
 
 
+def _try_puppeteer():
+    """Detect a usable Puppeteer (Node) setup: node + puppeteer module."""
+    import shutil
+    if not shutil.which("node"):
+        return False
+    try:
+        import subprocess
+        r = subprocess.run(
+            ["node", "-e", "require.resolve('puppeteer')"],
+            capture_output=True, text=True, timeout=10)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
 def _try_selenium():
     try:
         import selenium  # noqa: F401
@@ -64,11 +79,12 @@ class BrowserUseAgent:
             "(KHTML, like Gecko) Chrome/135.0 Safari/537.36")
 
     def is_available(self) -> bool:
-        return _try_playwright() or _try_selenium()
+        return _try_playwright() or _try_selenium() or _try_puppeteer()
 
     def get_available_engines(self) -> List[Dict[str, Any]]:
         return [{"id": self.name, "name": "browser_use (rendered)",
-                 "transport": "playwright/selenium", "available": self.is_available()}]
+                 "transport": "playwright/selenium/puppeteer",
+                 "available": self.is_available()}]
 
     # -- static fallback -----------------------------------------------------
 
@@ -161,6 +177,66 @@ class BrowserUseAgent:
                 "links": "\n".join(links) if isinstance(links, list) else str(links),
                 "status_code": 200, "rendered": True}
 
+    async def _crawl_puppeteer(self, url: str, timeout: int = 60) -> Dict[str, Any]:
+        """Crawl via Puppeteer (Node) through a small inline script.
+
+        Puppeteer gives a second real-browser transport (Chromium) without a
+        Python driver dependency. Requires node + puppeteer (see
+        install_puppeteer.js / browsers docs).
+        """
+        import asyncio
+        import subprocess
+        import tempfile
+        import os
+
+        script = r"""
+const puppeteer = require('puppeteer');
+(async () => {
+  const browser = await puppeteer.launch({headless: true, args:['--no-sandbox','--disable-setuid-sandbox']});
+  try {
+    const page = await browser.newPage();
+    await page.setUserAgent(process.env.VIR_UA || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/135.0 Safari/537.36');
+    await page.goto(process.env.VIR_URL, {waitUntil:'domcontentloaded', timeout: 45000});
+    await new Promise(r=>setTimeout(r, 1200));
+    const data = await page.evaluate(() => {
+      const links = Array.from(document.querySelectorAll('a')).slice(0,60)
+        .map(a=>(a.innerText||'').trim().slice(0,40)+' -> '+(a.href||''));
+      return {title: document.title, text: document.body.innerText, html: document.documentElement.outerHTML, links};
+    });
+    console.log(JSON.stringify(data));
+  } finally { await browser.close(); }
+})().catch(e=>{ console.error('ERR:'+e.message); process.exit(1); });
+"""
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "node", "-e", script,
+                env={**os.environ, "VIR_URL": url, "VIR_UA": self.user_agent},
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            try:
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except asyncio.TimeoutError:
+                proc.kill()
+                return {"success": False, "engine": self.name, "url": url,
+                        "error": "puppeteer timeout"}
+            import json
+            out = stdout.decode("utf-8", "ignore").strip()
+            # find the JSON line
+            lines = [l for l in out.splitlines() if l.startswith("{")]
+            if not lines:
+                return {"success": False, "engine": self.name, "url": url,
+                        "error": f"puppeteer no output: {stderr.decode()[:200]}"}
+            data = json.loads(lines[-1])
+            return {"success": True, "engine": self.name, "url": url,
+                    "title": data.get("title", ""),
+                    "markdown": data.get("text", "")[:200000],
+                    "html": data.get("html", "")[:200000],
+                    "text": data.get("text", "")[:200000],
+                    "links": "\n".join(data.get("links", [])),
+                    "status_code": 200, "rendered": True}
+        except Exception as exc:
+            return {"success": False, "engine": self.name, "url": url,
+                    "error": f"puppeteer failed: {exc}"}
+
     async def crawl(self, url: str, timeout: int = 60) -> Dict[str, Any]:
         if _try_playwright():
             try:
@@ -169,6 +245,13 @@ class BrowserUseAgent:
                     return r
             except Exception as e:
                 logger.debug("playwright crawl failed: %s", e)
+        if _try_puppeteer():
+            try:
+                r = await self._crawl_puppeteer(url, timeout)
+                if r.get("success"):
+                    return r
+            except Exception as e:
+                logger.debug("puppeteer crawl failed: %s", e)
         if _try_selenium():
             try:
                 r = await self._crawl_selenium(url, timeout)

@@ -75,7 +75,13 @@ class AIClient:
             self.session = None
     
     def get_active_config(self) -> Dict[str, str]:
-        """Get active AI configuration from database"""
+        """Get active AI configuration from database.
+
+        Self-initializes the schema on demand so this works even when the class
+        is used standalone (scripts, CLI, tests) before the Flask app boots.
+        """
+        from utils.database import init_db_sync
+        init_db_sync()
         db = get_db()
         config = db.execute(
             'SELECT * FROM ai_configs ORDER BY created_at DESC LIMIT 1'

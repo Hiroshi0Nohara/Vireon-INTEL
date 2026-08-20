@@ -85,6 +85,12 @@ class SeedLoader:
         self.config = Config()
         self.db_path = db_path or self.config.DATABASE_PATH
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        # Self-initialize schema so the seed loader works standalone.
+        try:
+            from utils.database import init_db_sync
+            init_db_sync(self.db_path)
+        except Exception:
+            pass
 
     def load_file(self, path, source="seedlist"):
         return self.add_entries(parse_seed_file(path), source=source)

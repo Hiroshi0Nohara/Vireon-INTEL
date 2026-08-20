@@ -12,10 +12,18 @@ Running log of what has been done and what is pending. Updated continuously.
 - [x] Playwright Python API installed (1.62.0) + added to requirements. Chromium binary NOT downloadable in sandbox (egress blocked) — expected, handled gracefully.
 - [x] Live field-test harness design confirmed (see below).
 
-## In progress
-- [ ] Build `live_field_test.py` — end-to-end live pipeline test (query → classify → gather → crawl → budget → cited answer with full links).
-- [ ] Add Puppeteer (Node) wiring option alongside Playwright in the browser-use agent.
-- [ ] Create a browser-install helper script (`install_browsers.sh`/`.bat`) so buyers install Chromium/Playwright in one step.
+## In progress / completed this session
+- [x] Build `live_field_test.py` — end-to-end live pipeline test (query → classify → gather → crawl → budget → cited answer with full links). Passes 8 offline stages, 1 legit SKIP (live).
+- [x] Add Puppeteer (Node) wiring option alongside Playwright in the browser-use agent (`_crawl_puppeteer` via node subprocess).
+- [x] Browser-install helper scripts: `native/install_browsers.sh` + `.bat` (Playwright Chromium + Puppeteer).
+- [x] On-demand schema self-init in `AIClient.get_active_config`, `LocalIndex`, `SeedLoader` so they work standalone (found via harness L6 + seed-docs).
+- [x] `requirements.txt` now verified fresh-venv installable.
+- [x] New tests: `tests/test_live_field.py` (5) — total 86 passing.
+
+## Still pending
+- [ ] Live Tor field test on a Tor+browser machine (CANNOT be done in this sandbox).
+- [ ] Attach built CD artifacts to a GitHub Release.
+- [ ] Blueprint-driven work (blueprint file not received in sandbox).
 
 ## Pending / planned
 - [ ] Live Tor field test on a machine with Tor (CANNOT be done in this sandbox).

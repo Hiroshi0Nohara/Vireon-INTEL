@@ -48,6 +48,12 @@ class LocalIndex:
         self.config = Config()
         self.db_path = db_path or self.config.DATABASE_PATH
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        # Self-initialize schema so the index works standalone (scripts/CLI/tests).
+        try:
+            from utils.database import init_db_sync
+            init_db_sync(self.db_path)
+        except Exception:
+            pass
 
     def index_document(self, url, title="", body="", category="", source="manual"):
         try:
