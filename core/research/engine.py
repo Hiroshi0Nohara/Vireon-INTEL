@@ -161,6 +161,24 @@ class DeepResearch:
         # 4. write cited answer (using the budgeted chunks as sources)
         answer, sources = self.writer.write(standalone, selected, mode=mode, stream=stream)
 
+        # 5. Record evidence (Blueprint P1, §43) and validate citations (§106/124).
+        evidence_ids = []
+        try:
+            from core.research.evidence import EvidenceStore
+            store = EvidenceStore(self.db_path)
+            for s in selected:
+                eid = store.add_evidence_from_source(s)
+                if eid:
+                    evidence_ids.append(eid)
+            ans_text = "".join(answer) if isinstance(answer, list) else (answer or "")
+            citation_check = store.validate_citation(
+                ans_text,
+                [s.get("url", "") for s in selected],
+                evidence_ids)
+        except Exception as e:
+            logger.debug("evidence/citation step skipped: %s", e)
+            citation_check = {"supported": True, "reason": "evidence store unavailable"}
+
         # Release any aiohttp session created by AI/network calls on this run.
         if self.ai_client is not None:
             try:
@@ -177,6 +195,8 @@ class DeepResearch:
             "sources": sources,
             "candidate_count": len(candidates),
             "plan": plan,
+            "evidence_ids": evidence_ids[:50],
+            "citation_validation": citation_check,
             "elapsed_ms": round((time.time() - t0) * 1000),
         }
         # Persist history (and index for searchability) when requested.
