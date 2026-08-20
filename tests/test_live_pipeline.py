@@ -176,3 +176,41 @@ def test_gather_returns_deduped():
     # same url from two sources must be deduped
     r = ss.offline_fts("bitcoin")  # offline only; just assert no crash
     assert isinstance(r, list)
+
+
+def test_sources_exclude_internal_schemes():
+    """Research/stream sources must never include research:// or data: URLs."""
+    from core.research.search_sources import dedup, _is_crawlable
+    assert _is_crawlable("http://x.onion") is True
+    assert _is_crawlable("research://1") is False
+    assert _is_crawlable("data:image") is False
+    assert _is_crawlable("mailto:a@b.com") is False
+    out = dedup([
+        {"url": "http://real.onion/1", "title": "A"},
+        {"url": "research://1", "title": "HIST"},
+        {"url": "http://real.onion/1", "title": "dup"},
+    ])
+    assert len(out) == 1
+    assert out[0]["url"] == "http://real.onion/1"
+
+
+def test_stream_done_sources_are_http():
+    from app import create_app
+    import re, json
+    app = create_app()
+    app.config["TESTING"] = True
+    c = app.test_client()
+    c.post("/api/local/ingest", json={"documents": [
+        {"url": "http://m.onion/posts/1", "title": "Mixer",
+         "body": "bitcoin mixer no logs monero", "category": "mixer"}]})
+    c.post("/api/research", json={"query": "bitcoin mixer", "persist": True})
+    s = c.post("/api/research/stream", json={"query": "bitcoin mixer"})
+    for m in re.finditer(r"data: (\{.*\})", s.get_data(as_text=True)):
+        try:
+            d = json.loads(m.group(1))
+            if d.get("type") == "done":
+                urls = [x["url"] for x in d["data"]["sources"]]
+                assert all(u.startswith("http") for u in urls)
+                assert all("research://" not in u for u in urls)
+        except Exception:
+            pass

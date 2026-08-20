@@ -32,12 +32,27 @@ def _domain(url: str) -> str:
         return ""
 
 
+def _is_crawlable(url: str) -> bool:
+    """Only http(s) URLs are real, citable sources. Internal schemes
+    (research://, data:, javascript:) must never surface as sources."""
+    url = (url or "").strip().lower()
+    if not url:
+        return False
+    if url.startswith("research://") or url.startswith("data:") or \
+            url.startswith("javascript:") or url.startswith("mailto:") or \
+            url.startswith("tel:"):
+        return False
+    return url.startswith("http")
+
+
 def dedup(results: List[Dict]) -> List[Dict]:
     seen_url = set()
     seen_domain = set()
     out = []
     for r in results:
         url = r.get("url", "")
+        if not _is_crawlable(url):
+            continue
         dom = _domain(url)
         if url in seen_url:
             continue
