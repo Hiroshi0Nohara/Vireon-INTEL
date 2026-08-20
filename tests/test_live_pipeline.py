@@ -214,3 +214,20 @@ def test_stream_done_sources_are_http():
                 assert all("research://" not in u for u in urls)
         except Exception:
             pass
+
+
+def test_research_stream_emits_real_events():
+    """The SSE stream must emit real lifecycle events (research.started, ...)."""
+    from app import create_app
+    import re, json
+    app = create_app()
+    app.config["TESTING"] = True
+    c = app.test_client()
+    c.post("/api/local/ingest", json={"documents": [
+        {"url": "http://mixer.onion", "title": "Mixer",
+         "body": "bitcoin mixer no logs anonymous monero", "category": "mixer"}]})
+    s = c.post("/api/research/stream", json={"query": "anonymous bitcoin mixer"})
+    raw = s.get_data(as_text=True)
+    assert "research.started" in raw
+    assert "research.completed" in raw
+    assert '"sources"' in raw

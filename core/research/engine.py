@@ -42,10 +42,14 @@ class DeepResearch:
                                    limit_per_source=limit)
 
     def _deep_crawl(self, query: str, candidates: List[Dict],
-                    top_n: int = 5, crawl_workers: int = 2) -> List[Dict]:
+                    top_n: int = 5, crawl_workers: int = 2,
+                    events=None) -> List[Dict]:
         """Render top candidates and extract dense facts (worker-parallel)."""
         # Only crawl URLs we don't already have deep content for.
         to_crawl = [c for c in candidates if not c.get("content")]
+        for c in to_crawl[:top_n]:
+            if events is not None:
+                events.crawl_started(c.get("url", ""))
         to_crawl = to_crawl[:top_n]
         if not to_crawl:
             return candidates
@@ -121,7 +125,8 @@ class DeepResearch:
     def research(self, query: str, mode: str = "balanced",
                  top_sources: int = 6, max_candidates: int = 40,
                  stream: bool = False, persist: bool = False,
-                 max_context_tokens: int = 6000) -> Dict:
+                 max_context_tokens: int = 6000,
+                 events=None) -> Dict:
         t0 = time.time()
         classification = self.classifier.classify(query)
         standalone = classification.get("standalone") or query
@@ -130,12 +135,19 @@ class DeepResearch:
         from core.research.planner import ResearchPlanner
         plan = ResearchPlanner().plan(query, depth=mode, scope="mixed")
 
+        # Real lifecycle events (Blueprint §90-92).
+        from core.research.events import ResearchEvents
+        ev = events if events is not None else ResearchEvents()
+        ev.started(query)
+        ev.query_expanded([e["generated_term"] for e in plan["expansions"]])
+
         if classification.get("skip_search"):
             answer, sources = self.writer.write(
                 standalone, [], mode=mode, stream=stream)
+            ev.completed(len(answer) if isinstance(answer, str) else 0, 0)
             return {"query": query, "standalone": standalone,
                     "classification": classification, "plan": plan,
-                    "answer": answer,
+                    "answer": answer, "events": ev.events,
                     "sources": sources, "elapsed_ms": round((time.time()-t0)*1000)}
 
         # 1. gather across the original query + its expansions (broadens
@@ -149,8 +161,10 @@ class DeepResearch:
                 continue
         from core.research.search_sources import dedup
         candidates = dedup(candidates)
+        for c in candidates[:15]:
+            ev.source_discovered(c.get("url", ""), c.get("title", ""))
         # 2. deep-crawl + extract facts
-        enriched = self._deep_crawl(standalone, candidates)
+        enriched = self._deep_crawl(standalone, candidates, events=ev)
         # 3. rerank
         ranked = self._rerank(standalone, enriched, top_sources)
         # 3b. fit the context within the model's token budget (token-limit
@@ -187,6 +201,12 @@ class DeepResearch:
             except Exception:
                 pass
 
+        ev.synthesis_started()
+        for s in selected[:10]:
+            ev.document_indexed(s.get("url", ""))
+        ans_len = len(answer) if isinstance(answer, str) else 0
+        ev.completed(ans_len, len(selected))
+
         result = {
             "query": query,
             "standalone": standalone,
@@ -195,6 +215,7 @@ class DeepResearch:
             "sources": sources,
             "candidate_count": len(candidates),
             "plan": plan,
+            "events": ev.events,
             "evidence_ids": evidence_ids[:50],
             "citation_validation": citation_check,
             "elapsed_ms": round((time.time() - t0) * 1000),

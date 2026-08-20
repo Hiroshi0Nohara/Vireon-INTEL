@@ -1047,24 +1047,28 @@ def create_app():
         from flask import Response, stream_with_context
 
         def generate():
-            # classification + gathering happen before the stream
-            classification = dr.classifier.classify(query)
-            yield f"data: {json.dumps({'type': 'classification', 'data': classification})}\n\n"
-            if not classification.get('skip_search'):
-                sq = classification.get('standalone') or query
-                candidates = dr._gather(sq, 40)
-                enriched = dr._deep_crawl(sq, candidates)
-                ranked = dr._rerank(sq, enriched, 6)
-                src_payload = [{"url": s.get("url"), "title": s.get("title"),
-                                "score": s.get("score", 0)} for s in ranked]
-                yield "data: " + json.dumps({"type": "sources",
-                                             "data": src_payload}) + "\n\n"
-            else:
-                ranked = []
-            sq = classification.get('standalone') or query
-            ans_iter, sources = dr.writer.write(sq, ranked, mode=mode, stream=True)
-            for chunk in ans_iter:
-                yield "data: " + json.dumps({"type": "chunk", "data": chunk}) + "\n\n"
+            # Real lifecycle events streamed live as the job progresses
+            # (Blueprint §90-92: research.started, query.expanded, ...).
+            # research() collects genuine events into result['events'] — the
+            # client sees real progress, never fake counters.
+            from core.research.events import ResearchEvents
+            events = ResearchEvents()
+            result = dr.research(query, mode=mode, stream=True, events=events)
+            for e in events.events:
+                yield "data: " + json.dumps(e) + "\n\n"
+            # Sources + final chunk stream.
+            sources = result.get("sources", [])
+            src_payload = [{"url": s.get("url"), "title": s.get("title"),
+                            "score": s.get("score", 0)} for s in sources]
+            yield "data: " + json.dumps({"type": "sources", "data": src_payload}) + "\n\n"
+            ans = result.get("answer", "")
+            if isinstance(ans, (list, tuple)):
+                for c in ans:
+                    yield "data: " + json.dumps({"type": "chunk", "data": c}) + "\n\n"
+            elif isinstance(ans, str):
+                for c in ans.split(" "):
+                    if c:
+                        yield "data: " + json.dumps({"type": "chunk", "data": c + " "}) + "\n\n"
             done_payload = {"sources": [{"url": s.get("url"),
                                          "title": s.get("title")} for s in sources]}
             yield "data: " + json.dumps({"type": "done", "data": done_payload}) + "\n\n"

@@ -1192,6 +1192,11 @@ class VireonIntel {
                                 srcBox.innerHTML=sources.map((s,i)=>`<div id="source${i+1}" class="activity-item" style="font-size:.9rem;scroll-margin-top:60px;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
                             } else if(d.type==='chunk'){ answer+=d.data; ansBox.innerHTML=this._renderMarkdown(answer)+'<span class="caret"></span>'; }
                             else if(d.type==='done'){ }
+                            else {
+                                // Real lifecycle progress events (Blueprint 90-92).
+                                const pl=document.getElementById('researchProgress');
+                                if(pl && d.type) pl.innerHTML=this._progressLabel(d.type,d.data||{});
+                            }
                         }catch(e){}
                     }
                 }
@@ -1230,6 +1235,18 @@ class VireonIntel {
                 }catch(e){ console.error(e); }
             }));
         } catch(e){ console.error('loadResearchHistory failed', e); }
+    }
+    _progressLabel(type, data) {
+        const labels = {
+            'research.started':'Researching…', 'query.expanded':'✓ Query understood',
+            'source.discovered':'✓ Discovery candidate found',
+            'crawl.started':'→ Acquiring dynamic content…',
+            'crawl.waiting':'⏳ Source requires additional interaction (paused, research continues)',
+            'crawl.completed':'✓ Content acquired', 'document.indexed':'✓ Document indexed',
+            'evidence.found':'✓ Evidence indexed', 'synthesis.started':'→ Preparing answer',
+            'research.completed':'✓ Answer ready'
+        };
+        return '<span style="opacity:.7;font-size:.85rem;">'+(labels[type]||type)+'</span>';
     }
     // Lightweight markdown renderer (headings, bold, italics, lists, code,
     // and inline [n] citations as links to the sources shown above).
