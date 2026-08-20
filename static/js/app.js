@@ -1169,6 +1169,7 @@ class VireonIntel {
         if(!q){ ansBox.innerHTML='<p style="opacity:.6;">Enter a research question.</p>'; return; }
         srcBox.innerHTML='<p style="opacity:.6;">Searching sources...</p>';
         ansBox.innerHTML='<p style="opacity:.6;">Synthesizing answer...</p>';
+        this._mdSourceMap = null; // reset per query
         try {
             // SSE streaming
             const res=await fetch('/api/research/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,mode})});
@@ -1187,14 +1188,14 @@ class VireonIntel {
                         try{
                             const d=JSON.parse(evt.slice(5).trim());
                             if(d.type==='sources'){ sources=d.data||[];
-                                srcBox.innerHTML=sources.map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
-                            } else if(d.type==='chunk'){ answer+=d.data; ansBox.innerHTML=answer+'<span class="caret"></span>'; }
+                                srcBox.innerHTML=sources.map((s,i)=>`<div id="source${i+1}" class="activity-item" style="font-size:.9rem;scroll-margin-top:60px;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+                            } else if(d.type==='chunk'){ answer+=d.data; ansBox.innerHTML=this._renderMarkdown(answer)+'<span class="caret"></span>'; }
                             else if(d.type==='done'){ }
                         }catch(e){}
                     }
                 }
             }
-            ansBox.innerHTML=answer||'<p style="opacity:.6;">No answer generated.</p>';
+            ansBox.innerHTML=answer?this._renderMarkdown(answer):'<p style="opacity:.6;">No answer generated.</p>';
         } catch(e){
             console.error('research stream failed', e);
             await this.runResearchPlain(q,mode);
@@ -1203,9 +1204,29 @@ class VireonIntel {
     async runResearchPlain(q, mode) {
         try{
             const d=await (await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,mode})})).json();
-            document.getElementById('researchSources').innerHTML=(d.sources||[]).map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
-            document.getElementById('researchAnswer').innerHTML=(d.answer||'').replace(/\n/g,'<br>');
+            document.getElementById('researchSources').innerHTML=(d.sources||[]).map((s,i)=>`<div id="source${i+1}" class="activity-item" style="font-size:.9rem;scroll-margin-top:60px;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+            document.getElementById('researchAnswer').innerHTML=this._renderMarkdown(d.answer||'');
         }catch(e){ document.getElementById('researchAnswer').innerHTML='<p style="color:var(--danger-color);">Research failed.</p>'; }
+    }
+    // Lightweight markdown renderer (headings, bold, italics, lists, code,
+    // and inline [n] citations as links to the sources shown above).
+    _renderMarkdown(md) {
+        if(!md) return '<p style="opacity:.6;">No answer generated.</p>';
+        let src = md
+            .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/^### (.*)$/gm, '<h4>$1</h4>')
+            .replace(/^## (.*)$/gm, '<h3>$1</h3>')
+            .replace(/^# (.*)$/gm, '<h2>$1</h2>')
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>')
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/^- (.*)$/gm, '<li>$1</li>')
+            .replace(/(\[(\d+)\])/g, (m,p,n)=>`<a href="#source${n}" class="cite">${p}</a>`);
+        // turn consecutive <li> into a <ul>
+        src = src.replace(/(<li>.*<\/li>\n?)+/g, m=>'<ul>'+m.replace(/\n/g,'')+'</ul>');
+        // paragraphs
+        src = src.split('\n').map(l=>l.trim()?`<p>${l}</p>`:'').join('\n');
+        return src;
     }
 }
 
