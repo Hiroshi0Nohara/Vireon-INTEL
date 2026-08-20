@@ -892,6 +892,31 @@ def create_app():
         results = asyncio.run(adapter.batch_crawl(urls, concurrency=data.get('concurrency', 4)))
         return jsonify({'success': True, 'available': True, 'results': results})
 
+    @app.route('/api/openapi.json', methods=['GET'])
+    def api_spec():
+        """Serve the OpenAPI 3.0 spec for the public API."""
+        spec_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                 'api', 'openapi.json')
+        if os.path.exists(spec_path):
+            import json as _json
+            return _json.load(open(spec_path))
+        return jsonify({'error': 'spec not found'}), 404
+
+    @app.route('/api/docs', methods=['GET'])
+    def api_docs():
+        """Human-readable API endpoint list."""
+        rules = sorted([r for r in app.url_map.iter_rules()
+                        if r.endpoint != 'static'],
+                       key=lambda r: r.rule)
+        endpoints = [{
+            'method': ','.join(sorted(m for m in r.methods if m in
+                                      ('GET', 'POST', 'PUT', 'DELETE'))),
+            'path': r.rule,
+            'endpoint': r.endpoint,
+        } for r in rules]
+        return jsonify({'api': 'Vireon-INTEL', 'endpoints': endpoints,
+                        'count': len(endpoints)})
+
     # Start the continuous monitoring scheduler (daemon thread).
     from core.monitor import get_scheduler
     get_scheduler().interval_seconds = int(os.environ.get('MONITOR_INTERVAL_SECONDS', '300'))
