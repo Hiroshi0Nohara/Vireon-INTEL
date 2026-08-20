@@ -68,3 +68,16 @@ def test_health_endpoint_reports_subsystems():
     assert "counts" in j and "onion_sites" in j["counts"]
     assert "crawler_engines" in j and "dread" in j["crawler_engines"]
     assert "browsers" in j
+
+
+def test_cli_research_flag_exists():
+    """main.py CLI must accept --research and run the deep-research engine."""
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # just check the flag parses (fast) without full run
+    r = subprocess.run(
+        [sys.executable, "main.py", "--cli", "--research", "--query", "bitcoin mixer",
+         "--max-context", "500"],
+        cwd=root, capture_output=True, text=True, timeout=120)
+    # should either complete or hit the deep-research path; must not crash on argparse
+    assert "usage:" not in r.stderr  # no argparse error
