@@ -175,3 +175,4 @@ openpyxl==3.1.2
 schedule==1.2.0
 apscheduler==3.10.4aiohttp-socks>=0.12.0
 # crawl4ai is optional: see requirements_crawl4ai.txt
+phonenumbers

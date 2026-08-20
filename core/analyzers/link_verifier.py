@@ -242,6 +242,33 @@ class LinkVerifier:
             'average_response_time': round(avg_response_time, 2),
             'checked_at': datetime.utcnow().isoformat()
         }
+
+    async def check_availability_head(self, url: str) -> Dict[str, Any]:
+        """Lightweight availability check via HTTP HEAD (tor-onion-site-scraper technique).
+
+        Returns {url, reachable, status_code} using a HEAD request (lighter than
+        a full GET). Falls back to GET if the server rejects HEAD (405/501).
+        """
+        try:
+            session = await self.get_session()
+            try:
+                async with session.head(url, timeout=aiohttp.ClientTimeout(total=10),
+                                        allow_redirects=True) as resp:
+                    if resp.status in (405, 501):
+                        raise aiohttp.ClientResponseError(
+                            resp.request_info, resp.history, status=resp.status,
+                            message="HEAD not allowed")
+                    return {'url': url, 'reachable': resp.status < 400,
+                            'status_code': resp.status, 'method': 'HEAD'}
+            except aiohttp.ClientResponseError:
+                async with session.get(url, timeout=aiohttp.ClientTimeout(total=15),
+                                       allow_redirects=True) as resp:
+                    return {'url': url, 'reachable': resp.status < 400,
+                            'status_code': resp.status, 'method': 'GET'}
+        except Exception as e:
+            return {'url': url, 'reachable': False, 'status_code': 0,
+                    'error': str(e), 'method': 'HEAD'}
+
     
     async def close(self):
         """Close the session"""

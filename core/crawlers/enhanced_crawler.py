@@ -12,6 +12,7 @@ import time
 import sqlite3
 import hashlib
 import logging
+from typing import Dict, List, Any, Optional
 from datetime import datetime
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse
@@ -105,6 +106,33 @@ class EnhancedCrawler:
         except Exception as e:
             self.logger.error(f"Database initialization error: {e}")
     
+    async def favicon_hash(self, html_content: str, base_url: str) -> Dict[str, Any]:
+        """Compute the Shodan-style favicon hash (cross-verified against pryingdeep).
+
+        Finds the site's favicon from HTML, fetches it, and returns the
+        MurmurHash3-of-base64 hash used by Shodan (`http.favicon.hash`). This
+        lets you correlate onion services that share a favicon. Returns
+        {found, url, hash, hash_hex} or {found: False} if none/reachable.
+        """
+        from core.analyzers.favicon_hash import icon_hash, icon_hash_hex
+        try:
+            soup = BeautifulSoup(html_content, 'html.parser')
+            fav_url = None
+            link = soup.find('link', rel=lambda r: r and 'icon' in ' '.join(r).lower())
+            if link and link.get('href'):
+                fav_url = urljoin(base_url, link['href'])
+            if not fav_url:
+                fav_url = urljoin(base_url, '/favicon.ico')
+            async with aiohttp.ClientSession() as s:
+                async with s.get(fav_url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    if resp.status != 200:
+                        return {'found': False, 'url': fav_url, 'status': resp.status}
+                    content = await resp.read()
+            return {'found': True, 'url': fav_url, 'hash': icon_hash(content),
+                    'hash_hex': icon_hash_hex(content), 'bytes': len(content)}
+        except Exception as e:
+            return {'found': False, 'error': str(e)}
+
     def get_random_headers(self):
         """Get randomized headers for stealth crawling"""
         return {

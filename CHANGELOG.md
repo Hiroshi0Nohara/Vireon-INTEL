@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.0.3 — Final cross-verification pass (pryingdeep / tor-onion-site-scraper / Darkweb-data-Crawler / darknet-market-scraper / dark-web-scraper cluster / onion-nmap / dizzy)
+
+### Genuinely-unique techniques ported
+1. **Favicon fingerprinting (pryingdeep / Shodan).** `core/analyzers/favicon_hash.py`
+   computes the MurmurHash3-32-of-base64 favicon hash (Shodan `http.favicon.hash`)
+   in pure Python, mirroring pryingdeep's Go. `EnhancedCrawler.favicon_hash()`
+   finds the site favicon and hashes it, enabling cross-service correlation.
+2. **Phone E.164 normalization (pryingdeep / libphonenumber).**
+   `core/analyzers/phone_normalizer.py` normalizes raw phone strings into E.164
+   (with `phonenumbers` lib + fallback).
+3. **HEAD availability check (tor-onion-site-scraper).**
+   `LinkVerifier.check_availability_head()` does a lightweight HEAD probe,
+   falling back to GET if HEAD is rejected.
+4. **Keyword occurrence counting (Darkweb-data-Crawler).**
+   `ContentAnalyzer.count_keyword_occurrences(text, keywords)` counts how many
+   times each keyword appears in a page.
+
+### Verified-correct (already covered, no change)
+- darknet-market-scraper: structured product/vendor/price/category extraction
+  already in `MarketplaceScraper.extract_product_data`.
+- Dark-web-scraper: random-UA rotation + structured parsers already covered.
+- docker-onion-nmap: needs nmap/proxychains infra (out of passive-OSINT scope).
+- dizzy-datasets: research dataset, not code.
+
+### Fixture-based tests
+`tests/test_cross_verify_final.py` (10 tests): favicon hash determinism/difference/
+equality + crawler method, phone E.164, HEAD-check presence/structure, keyword
+occurrence counts, marketplace product-field coverage.
+
+# Changelog
+
 ## 1.0.3 — Cross-verification pass (TorBoT / onioff / darkdump / darknet_forum / onion-crawler)
 
 ### Real gaps found and fixed
