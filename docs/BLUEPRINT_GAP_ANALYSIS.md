@@ -58,7 +58,11 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
 ## Progress (batch 2)
 - ✅ **Contradiction detection** (#4, §45/62): `core/research/contradiction.py` (polarity + numeric conflicts).
 
+## Progress (batch 3)
+- ✅ **Temporal index + versioning** (#6, §41/42): `core/research/temporal.py`.
+- ✅ **Backup/restore + investigation package** (#9, §72/113/114): `core/backup.py`.
+
 ## Next implementation batch
-- #6 Temporal index + historical versioning (§41/42) — first/last_seen, page-change diffs.
-- #9 Backup/restore + investigation package (§72/113/114).
 - #10 Source reliability / evidence strength (§59/125).
+- Research event stream (§90-92) — real progress events (no fake counters).
+- #7 Corroboration / source-lineage (§32/60/135) wiring into research output.
