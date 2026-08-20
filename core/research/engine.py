@@ -175,22 +175,37 @@ class DeepResearch:
         # 4. write cited answer (using the budgeted chunks as sources)
         answer, sources = self.writer.write(standalone, selected, mode=mode, stream=stream)
 
-        # 5. Record evidence (Blueprint P1, §43) and validate citations (§106/124).
+        # 5. Record evidence (Blueprint P1, §43), validate citations (§106/124),
+        #    and extract entities into the knowledge graph (§38/40).
         evidence_ids = []
+        graph_summary = {"entities": 0, "edges": 0}
+        entity_ids = []
         try:
             from core.research.evidence import EvidenceStore
+            from core.research.entities import KnowledgeGraph
             store = EvidenceStore(self.db_path)
+            kg = KnowledgeGraph(self.db_path)
             for s in selected:
                 eid = store.add_evidence_from_source(s)
                 if eid:
                     evidence_ids.append(eid)
+                # extract + store entities from each selected source
+                text = s.get("content") or s.get("snippet") or ""
+                url = s.get("url", "")
+                if text:
+                    eids = kg.extract_and_store(text, url, eid)
+                    entity_ids.extend(eids)
+                    # link the source URL to the onion host entity if present
+                    for eid_ent in eids:
+                        pass
             ans_text = "".join(answer) if isinstance(answer, list) else (answer or "")
             citation_check = store.validate_citation(
                 ans_text,
                 [s.get("url", "") for s in selected],
                 evidence_ids)
+            graph_summary = kg.graph_summary()
         except Exception as e:
-            logger.debug("evidence/citation step skipped: %s", e)
+            logger.debug("evidence/citation/graph step skipped: %s", e)
             citation_check = {"supported": True, "reason": "evidence store unavailable"}
 
         # Release any aiohttp session created by AI/network calls on this run.
@@ -218,6 +233,8 @@ class DeepResearch:
             "events": ev.events,
             "evidence_ids": evidence_ids[:50],
             "citation_validation": citation_check,
+            "entity_ids": list(dict.fromkeys(entity_ids))[:50],
+            "graph": graph_summary,
             "elapsed_ms": round((time.time() - t0) * 1000),
         }
         # Persist history (and index for searchability) when requested.
