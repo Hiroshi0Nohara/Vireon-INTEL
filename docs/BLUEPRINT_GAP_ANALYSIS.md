@@ -66,6 +66,9 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
 - ✅ **Research event stream** (§90-92): `core/research/events.py`, real lifecycle events streamed to UI (no fake counters).
 - ✅ **Source reliability / evidence strength** (§59/125) — in progress.
 
+## Progress (batch 5)
+- ✅ **Source reliability + evidence strength** (#10, §59/125/126): `core/research/reliability.py`.
+
 ## Next implementation batch
-- #7 Corroboration / source-lineage (§32/60/135) wiring into research output.
-- Source reliability model (§59/125).
+- #7 Corroboration / source-lineage (§32/60/135) wiring into research output (dedup + reliability + contradictions surfaced together).
+- Entity resolution + knowledge graph (#5, §39/40/93).
