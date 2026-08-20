@@ -112,3 +112,17 @@ def test_seed_categories_normalized():
     entries = parse_seed_file(p)
     cats = {e["category"] for e in entries}
     assert len(cats) < 20  # was ~317; now a small curated set
+
+
+def test_seed_loader_handles_html_tormarks(tmp_path):
+    """parse_seed_file must import HTML bookmark/tormarks files."""
+    from core.data.seed_loader import parse_seed_file
+    html = ('<html><body><ul>'
+            '<li><a href="http://aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dyp3kead.onion/forum">Beta Forum</a></li>'
+            '<li><a href="http://notonion.com">Not onion</a></li>'
+            '</ul></body></html>')
+    p = tmp_path / "tormarks.html"
+    p.write_text(html)
+    entries = parse_seed_file(str(p))
+    assert any("aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dyp3kead.onion" in e["url"] for e in entries)
+    assert not any("notonion.com" in e["url"] for e in entries)

@@ -66,13 +66,42 @@ def _extract_onions_in_line(line: str):
 
 
 def parse_seed_file(path: str) -> List[Dict[str, str]]:
+    """Parse an onion seed file (plain-text or HTML, e.g. tormarks-style).
+    HTML files: extracts <a href> anchors using their link text as names."""
     entries = []
     seen = set()
-    heading = ""
     path = Path(path)
     if not path.is_file():
         return entries
-    for raw in path.read_text(errors="replace").splitlines():
+    content = path.read_text(errors="replace")
+
+    # HTML seed files (e.g. exported bookmarks/tormarks).
+    if "<html" in content.lower() or "<a " in content.lower() or "<a>" in content.lower():
+        from bs4 import BeautifulSoup
+        try:
+            soup = BeautifulSoup(content, "html.parser")
+            for a in soup.find_all("a", href=True):
+                href = a.get("href", "")
+                url = None
+                for u in _ONION_URL_RE.findall(href):
+                    url = u.rstrip(".,;:)]}>").lower()
+                    break
+                if not url:
+                    for u in _BARE_ONION_RE.findall(href):
+                        url = "http://" + u.lower()
+                        break
+                if url and url not in seen:
+                    seen.add(url)
+                    name = a.get_text(" ", strip=True)
+                    entries.append({"url": url, "name": name,
+                                    "category": _classify_category("", name)})
+            return entries
+        except Exception:
+            pass
+
+    # Plain-text seed list.
+    heading = ""
+    for raw in content.splitlines():
         line = raw.strip()
         if not line:
             continue
