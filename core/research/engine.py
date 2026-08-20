@@ -91,13 +91,27 @@ class DeepResearch:
             else:
                 merged.append(c)
 
-        # Extract dense facts per candidate
+        # Extract dense facts per candidate and persist real crawled content back
+        # into the FTS index so repeated research searches get richer over time.
+        from core.search.local_index import LocalIndex
+        indexer = LocalIndex(self.db_path)
         for c in merged:
             content = c.get("content") or c.get("snippet") or ""
             if content:
                 facts = self.extractor.extract(query, content)
                 c["facts"] = facts
                 c["content"] = "\n".join(facts) if facts else content[:3000]
+            # Persist any real crawled content (http URLs only) for compounding.
+            url = c.get("url", "")
+            raw = c.get("content") or c.get("snippet") or ""
+            if raw and url.startswith("http"):
+                try:
+                    indexer.index_document(
+                        url=url, title=c.get("title") or url,
+                        body=raw, category="deep-crawl",
+                        source="deep-research-crawl")
+                except Exception as e:
+                    logger.debug("deep-crawl persist failed for %s: %s", url, e)
         return merged
 
     def _rerank(self, query: str, docs: List[Dict], top_k: int) -> List[Dict]:
