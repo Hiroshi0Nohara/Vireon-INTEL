@@ -1,0 +1,31 @@
+# Vireon-INTEL optional / heavy dependencies.
+# These power advanced analysis but require system libraries or are large.
+# Install only if the target can build them:
+#   pip install -r requirements-heavy.txt
+#
+# ssdeep needs libfuzzy-dev (apt: libfuzzy-dev). It is intentionally NOT in the
+# core requirements so a clean install never fails on it.
+
+# Advanced NLP / analysis
+nltk>=3.8.0
+textblob>=0.17.0
+scikit-learn>=1.3.0
+
+# Image / vision (screenshots, OCR-adjacent)
+pillow>=10.0.0
+opencv-python>=4.8.0
+
+# YARA + fuzzy hashing (needs system libs)
+yara-python>=4.3.0
+# ssdeep>=3.4  # requires libfuzzy-dev; install manually
+
+# Heavy ML (optional, large)
+# transformers>=4.35.0
+# torch>=2.1.0
+
+# PDF rendering (weasyprint needs system libs: libpango, libcairo)
+# weasyprint>=60.0
+
+# Email / misc
+email-validator>=2.1.0
+python-magic>=0.4.27

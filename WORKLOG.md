@@ -1,0 +1,26 @@
+# Vireon-INTEL — Session Worklog & Checklist
+
+Running log of what has been done and what is pending. Updated continuously.
+
+## Current state
+- Branch: `arena/01a01b56-vireon-intel` · PR #1 OPEN against `main` (85 files, +7468/−330)
+- Head commit: `9fe2c83` — 81 tests passing
+- App boots, all core endpoints return 200 (verified this session)
+
+## Verified this session
+- [x] Requirements cleanup: core `requirements.txt` now installs cleanly in a **fresh venv** (removed stdlib names `sqlite3`/`asyncio`/`concurrent.futures`/`mimetypes`, fixed `textblob`/`requests-futures`/`python-magic-bin` pins, moved `ssdeep` + heavy deps to `requirements-heavy.txt`, added `playwright`, `phonenumbers`, `aiohttp-socks`).
+- [x] Playwright Python API installed (1.62.0) + added to requirements. Chromium binary NOT downloadable in sandbox (egress blocked) — expected, handled gracefully.
+- [x] Live field-test harness design confirmed (see below).
+
+## In progress
+- [ ] Build `live_field_test.py` — end-to-end live pipeline test (query → classify → gather → crawl → budget → cited answer with full links).
+- [ ] Add Puppeteer (Node) wiring option alongside Playwright in the browser-use agent.
+- [ ] Create a browser-install helper script (`install_browsers.sh`/`.bat`) so buyers install Chromium/Playwright in one step.
+
+## Pending / planned
+- [ ] Live Tor field test on a machine with Tor (CANNOT be done in this sandbox).
+- [ ] Attach built CD artifacts (`dist/`) to a GitHub Release for durable backup.
+- [ ] Continue blueprint-driven work once the blueprint file is provided (not received in sandbox).
+
+## Notes
+- Live `.onion` crawling, real CAPTCHA wait-out, and real browser rendering cannot be exercised in this sandbox (no Tor, no browser binary, no egress). All offline logic is unit-tested; live paths are wired with graceful fallbacks and flagged I/U.
