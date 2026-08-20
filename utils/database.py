@@ -383,6 +383,19 @@ _SCHEMA_STATEMENTS = [
     )""",
     "CREATE INDEX IF NOT EXISTS idx_research_history_query ON research_history(query)",
     "CREATE INDEX IF NOT EXISTS idx_research_history_time ON research_history(created_at)",
+    """CREATE TABLE IF NOT EXISTS page_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        url TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        title TEXT,
+        observed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        first_seen TIMESTAMP,
+        last_seen TIMESTAMP,
+        change_type TEXT DEFAULT 'new',
+        UNIQUE(url, content_hash)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_page_versions_url ON page_versions(url)",
+    "CREATE INDEX IF NOT EXISTS idx_page_versions_hash ON page_versions(content_hash)",
 ]
 
 
