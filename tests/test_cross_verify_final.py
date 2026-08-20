@@ -99,3 +99,16 @@ def test_marketplace_parser_has_expected_fields():
     src = inspect.getsource(MarketplaceScraper.extract_product_data)
     for field in ("title", "price", "vendor", "product_url", "category"):
         assert field in src, f"missing product field: {field}"
+
+
+def test_seed_categories_normalized():
+    """Seed parsing must map sites to a small set of meaningful categories."""
+    from core.data.seed_loader import parse_seed_file, _classify_category
+    # a marketplace heading + name
+    assert _classify_category("marketplace", "DarkMarket") == "marketplace"
+    assert _classify_category("forum", "Dread") == "forum"
+    assert _classify_category("search", "Ahmia") == "search"
+    p = "attached_assets/onion web sites links.txt"
+    entries = parse_seed_file(p)
+    cats = {e["category"] for e in entries}
+    assert len(cats) < 20  # was ~317; now a small curated set

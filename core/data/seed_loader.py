@@ -18,6 +18,33 @@ _ONION_URL_RE = re.compile(r"https?://[a-z2-7]{16,56}\.onion(?:[/?#][^\s\"']*)?"
 # Cross-verified against onioff: accept bare .onion hosts without a scheme too.
 _BARE_ONION_RE = re.compile(r"\b[a-z2-7]{16,56}\.onion\b", re.IGNORECASE)
 
+# Keyword -> standard category mapping so the onion directory is browsable by
+# meaningful categories instead of one-per-site noise.
+_CATEGORY_RULES = [
+    (["market", "shop", "store", "bazaar", "vendor"], "marketplace"),
+    (["forum", "dread", "discussion", "board", "community"], "forum"),
+    (["search", "engine", "crawler", "index"], "search"),
+    (["directory", "links", "hidden wiki", "wiki"], "directory"),
+    (["mail", "email", "protonmail", "secmail", "jabber"], "communication"),
+    (["crypto", "bitcoin", "monero", "wallet", "mixer", "tumbler", "exchange", "btc"], "crypto"),
+    (["news", "media", "journal", "times"], "news"),
+    (["whistle", "leak", "drop", "globaleaks", "securedrop"], "whistleblowing"),
+    (["privacy", "vpn", "tor", "tails", "whonix", "secure"], "privacy"),
+    (["host", "hosting", "web", "paste", "upload", "file"], "hosting"),
+    (["card", "credit", "fraud", "cc"], "fraud"),
+    (["hack", "exploit", "malware", "breach"], "hacking"),
+    (["drug", "pharma", "cannabis", "weed", "substance"], "drugs"),
+]
+
+
+def _classify_category(heading: str, name: str) -> str:
+    """Map a section heading / site name to a standard category."""
+    hay = f"{heading} {name}".lower()
+    for kws, cat in _CATEGORY_RULES:
+        if any(k in hay for k in kws):
+            return cat
+    return "other"
+
 
 def extract_onion_urls(text: str) -> List[str]:
     found = {m.rstrip(".,;:)]}>").lower() for m in _ONION_URL_RE.findall(text)}
@@ -41,7 +68,7 @@ def _extract_onions_in_line(line: str):
 def parse_seed_file(path: str) -> List[Dict[str, str]]:
     entries = []
     seen = set()
-    category = "uncategorized"
+    heading = ""
     path = Path(path)
     if not path.is_file():
         return entries
@@ -52,7 +79,7 @@ def parse_seed_file(path: str) -> List[Dict[str, str]]:
         if line.startswith("#") or line.startswith("##"):
             h = line.lstrip("#").strip().strip("*")
             if h:
-                category = h.lower().replace(" ", "_")
+                heading = h
             continue
         for url in _extract_onions_in_line(line):
             url = url.rstrip(".,;:)]}>").lower()
@@ -64,7 +91,8 @@ def parse_seed_file(path: str) -> List[Dict[str, str]]:
             m = re.search(r"([A-Za-z0-9][A-Za-z0-9 _\-.&']+)", before)
             if m:
                 name = m.group(1).strip().strip(":#-|").strip()
-            entries.append({"url": url, "name": name, "category": category})
+            entries.append({"url": url, "name": name,
+                            "category": _classify_category(heading, name)})
     return entries
 
 
