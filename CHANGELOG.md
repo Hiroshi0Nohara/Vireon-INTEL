@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.3 — Dread corrections + native v3 edge runtime + research history
+
+### Verified against the working dread-scraper
+Studied https://github.com/aledcuevas/dread-scraper (a verified working Dread
+forum scraper) and merged its proven techniques our generic scraper lacked:
+- **Dread URL patterns** (main, `?p={page}`, `/search/?q=&sort=best&fuzziness=auto`,
+  paginated search).
+- **`.title` class selector** for Dread post links (the verified selector).
+- **Progressive checkpointing + resume** (save URL list + PAGE every page).
+- **Anti-rate-limit pacing** (random sleeps between pages + periodic long breaks).
+- **Rendered-browser transport** (browser-use / Tor-Browser) with static fallback.
+
+New unified engine `core/crawlers/dread_scraper.py` (registered as the `dread`
+crawler). Cross-verified our `multi_engine_search` endpoints + onion-link regex
+against robin's proven `search.py` — they match.
+
+### Native v3 edge runtime (scaffold)
+- Rust crate `native/rust/v3/` (`vireon_v3`): v3 address derivation, checksum
+  validation, descriptor parsing, C-ABI exports, CLI, and unit tests. Build via
+  `native/rust/build_native_rust.sh/.bat` (target machine needs `cargo`).
+- Go port `native/rust/v3/go_v3.go` + `build_native_go.sh`.
+- Sanity vectors match the verified Python output
+  (`derive(00..1f) == aaaqea...kead.onion`). The C native lib remains the
+  compiled-and-verified edge layer in this artifact; Rust/Go build on target.
+
+### Research history
+- New `research_history` table + `POST /api/research` persists results.
+- `GET /api/research/history`, `/api/research/history/<id>`, `DELETE`.
+- Each research result is **indexed into the FTS documents** (source
+  `deep-research`) so synthesized answers become searchable via
+  `/api/local/search`.
+
+# Changelog
+
 ## 1.0.3 — Deep-research engine (Perplexity-for-the-onion-web)
 
 ### Merged from real source study of four projects

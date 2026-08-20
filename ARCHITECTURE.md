@@ -86,3 +86,29 @@ Modules:
 
 API: `POST /api/research` (full result), `POST /api/research/stream` (SSE),
 `GET /api/research/engines`. UI: **Deep Research** section.
+
+## Dread forum scraper (corrected from verified working repo)
+
+`core/crawlers/dread_scraper.py` implements the exact Dread URL patterns,
+`.title` post-link selector, progressive checkpointing, anti-rate-limit pacing,
+and rendered-browser transport proven by the working `dread-scraper` repo
+(aledcuevas). Registered as the `dread` crawler engine. Our `multi_engine_search`
+endpoints + onion-link extraction were cross-verified against robin's `search.py`
+and match.
+
+## Native v3 edge runtime (Rust / Go scaffold)
+
+`native/rust/v3/` provides a Cargo crate (`vireon_v3`) and a Go port
+(`go_v3.go`) implementing v3 address derivation, checksum validation, descriptor
+parsing, C-ABI exports, and a CLI. Build with `native/rust/build_native_rust.sh`
+(Rust) or `build_native_go.sh` (Go) on the target machine. The C native library
+(`vireon_native`) remains the compiled-and-verified edge layer in this build;
+Rust/Go compile on targets with the corresponding toolchain. Sanity vectors
+match the Python implementation.
+
+## Research history
+
+`POST /api/research` persists results to `research_history` and indexes the
+synthesized answer into the FTS documents (source `deep-research`), so deep-
+research results are searchable via `/api/local/search`. Endpoints:
+`GET /api/research/history`, `GET/DELETE /api/research/history/<id>`.

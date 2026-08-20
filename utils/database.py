@@ -370,6 +370,19 @@ _SCHEMA_STATEMENTS = [
         id INTEGER PRIMARY KEY AUTOINCREMENT, licensee TEXT, edition TEXT, seats INTEGER,
         machine_fingerprint TEXT, issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         valid_until TIMESTAMP, is_active BOOLEAN DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS research_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        query TEXT NOT NULL,
+        standalone TEXT,
+        classification TEXT,
+        sources TEXT,
+        answer TEXT,
+        candidate_count INTEGER DEFAULT 0,
+        elapsed_ms INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_research_history_query ON research_history(query)",
+    "CREATE INDEX IF NOT EXISTS idx_research_history_time ON research_history(created_at)",
 ]
 
 

@@ -106,7 +106,7 @@ class DeepResearch:
 
     def research(self, query: str, mode: str = "balanced",
                  top_sources: int = 6, max_candidates: int = 40,
-                 stream: bool = False) -> Dict:
+                 stream: bool = False, persist: bool = False) -> Dict:
         t0 = time.time()
         classification = self.classifier.classify(query)
         standalone = classification.get("standalone") or query
@@ -135,7 +135,7 @@ class DeepResearch:
             except Exception:
                 pass
 
-        return {
+        result = {
             "query": query,
             "standalone": standalone,
             "classification": classification,
@@ -144,3 +144,47 @@ class DeepResearch:
             "candidate_count": len(candidates),
             "elapsed_ms": round((time.time() - t0) * 1000),
         }
+        # Persist history (and index for searchability) when requested.
+        if persist:
+            self.persist(result)
+        return result
+
+    def persist(self, result: Dict) -> int:
+        """Save a research result to history and index it for full-text search."""
+        import json
+        import sqlite3
+        from pathlib import Path
+        ans = result.get("answer", "")
+        if isinstance(ans, (list, tuple)):
+            ans = "".join(ans)
+        try:
+            with sqlite3.connect(self.db_path) as db:
+                cur = db.execute(
+                    """INSERT INTO research_history
+                       (query, standalone, classification, sources, answer,
+                        candidate_count, elapsed_ms, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)""",
+                    (result.get("query", ""), result.get("standalone", ""),
+                     json.dumps(result.get("classification", {})),
+                     json.dumps([{"url": s.get("url"), "title": s.get("title"),
+                                  "score": s.get("score", 0)} for s in result.get("sources", [])]),
+                     ans, result.get("candidate_count", 0),
+                     result.get("elapsed_ms", 0)))
+                hist_id = cur.lastrowid
+                db.commit()
+            # Index the query + answer so deep-research results become searchable
+            # via /api/local/search.
+            try:
+                from core.search.local_index import LocalIndex
+                LocalIndex(self.db_path).index_document(
+                    url=f"research://{hist_id}",
+                    title=f"Research: {result.get('query', '')}",
+                    body=ans,
+                    category="research",
+                    source="deep-research")
+            except Exception as e:
+                logger.debug("research index failed: %s", e)
+            return hist_id
+        except Exception as e:
+            logger.warning("persist failed: %s", e)
+            return 0

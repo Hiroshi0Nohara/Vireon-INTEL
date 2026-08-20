@@ -23,6 +23,7 @@ from core.crawlers.forum_scraper import ForumScraper
 from core.crawlers.enhanced_crawler import EnhancedCrawler
 from core.crawlers.crawl4ai_adapter import Crawl4AIAdapter
 from core.crawlers.browser_use_agent import BrowserUseAgent
+from core.crawlers.dread_scraper import DreadScraper
 from core.workers import get_pool
 from core.scrapers.universal_scraper import UniversalScraper
 from core.analyzers.metadata_extractor import MetadataExtractor
@@ -75,7 +76,8 @@ def create_app():
         'enhanced': EnhancedCrawler(),
         'universal': UniversalScraper(),
         'crawl4ai': Crawl4AIAdapter(),
-        'browser_use': BrowserUseAgent()
+        'browser_use': BrowserUseAgent(),
+        'dread': DreadScraper()
     }
     
     # Enhanced analyzers
@@ -859,10 +861,61 @@ def create_app():
                           include_live=bool(data.get('include_live', False)))
         mode = data.get('mode', 'balanced')
         top_sources = data.get('top_sources', 6)
+        persist = bool(data.get('persist', True))
         result = dr.research(query, mode=mode, top_sources=top_sources,
-                             stream=False)
+                             stream=False, persist=persist)
         # materialize answer (it's a string here since stream=False)
         return jsonify(result)
+
+    @app.route('/api/research/history', methods=['GET'])
+    def research_history():
+        import sqlite3
+        limit = request.args.get('limit', 50, type=int)
+        rows = []
+        try:
+            with sqlite3.connect(Config.DATABASE_PATH) as db:
+                db.row_factory = sqlite3.Row
+                rows = [dict(r) for r in db.execute(
+                    "SELECT id, query, standalone, candidate_count, elapsed_ms, created_at "
+                    "FROM research_history ORDER BY created_at DESC LIMIT ?",
+                    (min(limit, 200),))]
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+        return jsonify({'history': rows})
+
+    @app.route('/api/research/history/<int:history_id>', methods=['GET'])
+    def research_history_detail(history_id):
+        import sqlite3, json
+        try:
+            with sqlite3.connect(Config.DATABASE_PATH) as db:
+                db.row_factory = sqlite3.Row
+                row = db.execute(
+                    "SELECT * FROM research_history WHERE id=?", (history_id,)).fetchone()
+                if not row:
+                    return jsonify({'error': 'not found'}), 404
+                d = dict(row)
+                d['sources'] = json.loads(d.get('sources') or '[]')
+                d['classification'] = json.loads(d.get('classification') or '{}')
+                return jsonify(d)
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+
+    @app.route('/api/research/history/<int:history_id>', methods=['DELETE'])
+    def research_history_delete(history_id):
+        import sqlite3
+        try:
+            with sqlite3.connect(Config.DATABASE_PATH) as db:
+                cur = db.execute("DELETE FROM research_history WHERE id=?", (history_id,))
+                db.commit()
+            # also remove from search index if present
+            try:
+                from core.search.local_index import LocalIndex
+                LocalIndex().remove_document(f"research://{history_id}")
+            except Exception:
+                pass
+            return jsonify({'success': cur.rowcount > 0})
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
 
     @app.route('/api/research/stream', methods=['POST'])
     def research_stream():
