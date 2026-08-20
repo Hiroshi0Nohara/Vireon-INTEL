@@ -95,3 +95,17 @@ def test_requirements_have_no_stdlib_names():
             name = line.strip().split("==")[0].split(">=")[0].split("[")[0].strip()
             if name and name in stdlib:
                 assert False, f"{fn} contains stdlib-only module: {name}"
+
+
+def test_api_spec_endpoints():
+    """OpenAPI spec + docs endpoints must respond."""
+    from app import create_app
+    app = create_app()
+    app.config["TESTING"] = True
+    c = app.test_client()
+    s = c.get("/api/openapi.json")
+    assert s.status_code == 200
+    assert s.get_json()["info"]["title"] == "Vireon-INTEL API"
+    d = c.get("/api/docs")
+    assert d.status_code == 200
+    assert d.get_json()["count"] > 20
