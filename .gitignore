@@ -217,6 +217,9 @@ geckodriver.log
 *.csv
 *.json
 !api/openapi.json
+!requirements.lock.txt
+!THIRD_PARTY_MANIFEST.json
+!sbom.json
 !schemas/
 !small_example.json
 !sample_data.json

@@ -1,0 +1,195 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.4",
+  "serialNumber": "urn:uuid:vireon-1.0.2",
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "vireon-intel",
+      "version": "1.0.2"
+    },
+    "timestamp": "2026-08-20T09:29:10Z"
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "flask",
+      "version": "3.1.3",
+      "purl": "pkg:pypi/flask@3.1.3"
+    },
+    {
+      "type": "library",
+      "name": "flask-cors",
+      "version": "6.0.5",
+      "purl": "pkg:pypi/flask-cors@6.0.5"
+    },
+    {
+      "type": "library",
+      "name": "werkzeug",
+      "version": "3.1.8",
+      "purl": "pkg:pypi/werkzeug@3.1.8"
+    },
+    {
+      "type": "library",
+      "name": "jinja2",
+      "version": "3.1.6",
+      "purl": "pkg:pypi/jinja2@3.1.6"
+    },
+    {
+      "type": "library",
+      "name": "requests",
+      "version": "2.34.2",
+      "purl": "pkg:pypi/requests@2.34.2"
+    },
+    {
+      "type": "library",
+      "name": "aiohttp",
+      "version": "3.14.3",
+      "purl": "pkg:pypi/aiohttp@3.14.3"
+    },
+    {
+      "type": "library",
+      "name": "aiohttp-socks",
+      "version": "unresolved",
+      "purl": null
+    },
+    {
+      "type": "library",
+      "name": "httpx",
+      "version": "0.28.1",
+      "purl": "pkg:pypi/httpx@0.28.1"
+    },
+    {
+      "type": "library",
+      "name": "urllib3",
+      "version": "2.7.0",
+      "purl": "pkg:pypi/urllib3@2.7.0"
+    },
+    {
+      "type": "library",
+      "name": "beautifulsoup4",
+      "version": "4.15.0",
+      "purl": "pkg:pypi/beautifulsoup4@4.15.0"
+    },
+    {
+      "type": "library",
+      "name": "lxml",
+      "version": "6.1.2",
+      "purl": "pkg:pypi/lxml@6.1.2"
+    },
+    {
+      "type": "library",
+      "name": "html5lib",
+      "version": "1.1",
+      "purl": "pkg:pypi/html5lib@1.1"
+    },
+    {
+      "type": "library",
+      "name": "stem",
+      "version": "1.8.2",
+      "purl": "pkg:pypi/stem@1.8.2"
+    },
+    {
+      "type": "library",
+      "name": "PySocks",
+      "version": "1.7.1",
+      "purl": "pkg:pypi/PySocks@1.7.1"
+    },
+    {
+      "type": "library",
+      "name": "openai",
+      "version": "3.3.1",
+      "purl": "pkg:pypi/openai@3.3.1"
+    },
+    {
+      "type": "library",
+      "name": "anthropic",
+      "version": "0.125.0",
+      "purl": "pkg:pypi/anthropic@0.125.0"
+    },
+    {
+      "type": "library",
+      "name": "google-generativeai",
+      "version": "0.8.6",
+      "purl": "pkg:pypi/google-generativeai@0.8.6"
+    },
+    {
+      "type": "library",
+      "name": "tldextract",
+      "version": "5.3.2",
+      "purl": "pkg:pypi/tldextract@5.3.2"
+    },
+    {
+      "type": "library",
+      "name": "dnspython",
+      "version": "2.8.0",
+      "purl": "pkg:pypi/dnspython@2.8.0"
+    },
+    {
+      "type": "library",
+      "name": "validators",
+      "version": "0.35.0",
+      "purl": "pkg:pypi/validators@0.35.0"
+    },
+    {
+      "type": "library",
+      "name": "phonenumbers",
+      "version": "9.0.37",
+      "purl": "pkg:pypi/phonenumbers@9.0.37"
+    },
+    {
+      "type": "library",
+      "name": "reportlab",
+      "version": "5.0.0",
+      "purl": "pkg:pypi/reportlab@5.0.0"
+    },
+    {
+      "type": "library",
+      "name": "markdown",
+      "version": "3.10.3",
+      "purl": "pkg:pypi/markdown@3.10.3"
+    },
+    {
+      "type": "library",
+      "name": "playwright",
+      "version": "1.62.0",
+      "purl": "pkg:pypi/playwright@1.62.0"
+    },
+    {
+      "type": "library",
+      "name": "selenium",
+      "version": "4.47.0",
+      "purl": "pkg:pypi/selenium@4.47.0"
+    },
+    {
+      "type": "library",
+      "name": "aiosqlite",
+      "version": "0.22.1",
+      "purl": "pkg:pypi/aiosqlite@0.22.1"
+    },
+    {
+      "type": "library",
+      "name": "python-dotenv",
+      "version": "1.2.3",
+      "purl": "pkg:pypi/python-dotenv@1.2.3"
+    },
+    {
+      "type": "library",
+      "name": "pytest",
+      "version": "9.1.1",
+      "purl": "pkg:pypi/pytest@9.1.1"
+    },
+    {
+      "type": "library",
+      "name": "certifi",
+      "version": "2026.7.22",
+      "purl": "pkg:pypi/certifi@2026.7.22"
+    },
+    {
+      "type": "library",
+      "name": "psutil",
+      "version": "7.2.2",
+      "purl": "pkg:pypi/psutil@7.2.2"
+    }
+  ]
+}
