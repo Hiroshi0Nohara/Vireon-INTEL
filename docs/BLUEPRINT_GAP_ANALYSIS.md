@@ -48,6 +48,15 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
 - No duplicates-as-corroboration 🔶(implement) · no provenance loss ✅ · no single-vendor ✅
 - No GPU requirement ✅ · no mandatory Docker ✅ · no silent evidence deletion ⬜(storage pressure)
 
+## Progress
+- ✅ **Planner + query expansion** (#3, §11/12): `core/research/planner.py`, wired into research.
+- ✅ **Evidence & Claim + citation validation** (#1, §43/44/124/106): `core/research/evidence.py`,
+  wired (evidence_ids + citation_validation in results).
+- ✅ **Dedup / independent-source** (#2, §31/32/60/134): `core/research/duplicates.py` (SimHash).
+- ✅ **SBOM / third-party manifest / lock** (#8, §100/101/102): `build_sbom.py` + artifacts.
+
 ## Next implementation batch
-Implement gaps #1 (evidence/claim + citation validation), #2 (dedup/independence),
-#3 (planner + query expansion), #4 (contradiction), and #8 (SBOM/manifest).
+- #4 Contradiction detection (§45) — group conflicting claims, surface in answer.
+- #6 Temporal index + historical versioning (§41/42) — first/last_seen, page-change diffs.
+- #9 Backup/restore + investigation package (§72/113/114).
+- #10 Source reliability / evidence strength (§59/125).
