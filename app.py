@@ -862,8 +862,10 @@ def create_app():
         mode = data.get('mode', 'balanced')
         top_sources = data.get('top_sources', 6)
         persist = bool(data.get('persist', True))
+        max_ctx = data.get('max_context_tokens', 6000)
         result = dr.research(query, mode=mode, top_sources=top_sources,
-                             stream=False, persist=persist)
+                             stream=False, persist=persist,
+                             max_context_tokens=int(max_ctx))
         # materialize answer (it's a string here since stream=False)
         return jsonify(result)
 

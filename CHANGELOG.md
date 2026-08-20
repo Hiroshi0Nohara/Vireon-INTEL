@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.3 — Live-pipeline hardening (token-limit workaround + full-link citing + anti-bot waits)
+
+### Token-limit workaround (`core/research/context.py`)
+After deep-crawling many pages the raw content can exceed the LLM context window.
+`ContextWindowManager` now:
+- estimates tokens (chars/token heuristic),
+- chunks long scraped text into overlapping token-budgeted windows,
+- selects the most relevant chunks that fit a caller-specified `max_context_tokens`
+  budget, and
+- preserves the **full URL** on every chunk.
+The research engine (`research(..., max_context_tokens=...)`) passes only the
+budgeted chunks to the writer, so the AI never exceeds its input limit regardless
+of how much was scraped.
+
+### Full-link citing
+`writer._build_context` no longer truncates content arbitrarily; it renders the
+pre-budgeted chunks with their complete URLs. The fallback answer lists full
+URLs (no placeholder/`sknj…` patterns). The UI renders each source URL as a
+clickable, break-all full link.
+
+### Anti-bot challenge handling (`core/crawlers/challenges.py`)
+Detects CAPTCHA / browser-check / ddos-guard / Cloudflare challenge pages by
+title/meta/text/JS-hook signals, and reports a recommended wait. The Dread
+scraper now detects challenges and waits (default 1-3 min, Dread-style) before
+retrying (up to a configurable count). It does NOT solve CAPTCHAs.
+
+### Tests
+`tests/test_live_pipeline.py` (10 tests): token estimation, chunk budget,
+context budget selection + full-URL preservation, research pipeline token-budget,
+writer full-URL citing, fallback no-placeholder, challenge detection (challenge +
+normal), recommended-wait range, and Dread challenge-wait wiring.
+
+# Changelog
+
 ## 1.0.3 — Final cross-verification pass (pryingdeep / tor-onion-site-scraper / Darkweb-data-Crawler / darknet-market-scraper / dark-web-scraper cluster / onion-nmap / dizzy)
 
 ### Genuinely-unique techniques ported

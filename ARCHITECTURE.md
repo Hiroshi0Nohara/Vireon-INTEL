@@ -124,3 +124,14 @@ research results are searchable via `/api/local/search`. Endpoints:
 - **Onion validation (OnionIngestor):** our seed regex `[a-z2-7]{16,56}\.onion`
   matches OnionIngestor's validated pattern.
 - **Fixture tests:** `tests/test_cross_verify_ingestion.py` locks these in.
+
+## Live-pipeline mechanisms
+- **Token-limit workaround:** `core/research/context.py` (ContextWindowManager)
+  estimates tokens, chunks scraped text into overlapping windows, and selects
+  only the most-relevant chunks within `max_context_tokens`. The writer only
+  ever sees budgeted context, so the AI never exceeds its input limit.
+- **Full-link citing:** writer renders pre-budgeted chunks with complete URLs;
+  UI shows each source as a clickable full link.
+- **Anti-bot waits:** `core/crawlers/challenges.py` detects CAPTCHA/browser-check/
+  ddos-guard/Cloudflare pages; the Dread scraper waits the documented 1-3 minutes
+  and retries (does not solve CAPTCHAs).

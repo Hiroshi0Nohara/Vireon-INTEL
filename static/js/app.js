@@ -1187,7 +1187,7 @@ class VireonIntel {
                         try{
                             const d=JSON.parse(evt.slice(5).trim());
                             if(d.type==='sources'){ sources=d.data||[];
-                                srcBox.innerHTML=sources.map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;">${s.url} — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+                                srcBox.innerHTML=sources.map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
                             } else if(d.type==='chunk'){ answer+=d.data; ansBox.innerHTML=answer+'<span class="caret"></span>'; }
                             else if(d.type==='done'){ }
                         }catch(e){}
@@ -1203,7 +1203,7 @@ class VireonIntel {
     async runResearchPlain(q, mode) {
         try{
             const d=await (await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,mode})})).json();
-            document.getElementById('researchSources').innerHTML=(d.sources||[]).map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;">${s.url} — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+            document.getElementById('researchSources').innerHTML=(d.sources||[]).map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
             document.getElementById('researchAnswer').innerHTML=(d.answer||'').replace(/\n/g,'<br>');
         }catch(e){ document.getElementById('researchAnswer').innerHTML='<p style="color:var(--danger-color);">Research failed.</p>'; }
     }

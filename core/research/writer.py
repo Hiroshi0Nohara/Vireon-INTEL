@@ -40,11 +40,17 @@ class AnswerWriter:
         self.ai_client = ai_client
 
     def _build_context(self, sources: List[Dict]) -> str:
+        """Render selected sources into the numbered <context> block.
+
+        Each source is assumed to be a pre-budgeted chunk (from the
+        ContextWindowManager) with a FULL url, so no content is arbitrarily cut
+        and citations always resolve to complete links.
+        """
         blocks = []
         for i, s in enumerate(sources, start=1):
             title = s.get("title") or s.get("url")
             content = s.get("content") or s.get("snippet") or ""
-            blocks.append(f"[{i}] Title: {title}\nURL: {s.get('url')}\n{content[:2500]}")
+            blocks.append(f"[{i}] Title: {title}\nURL: {s.get('url')}\n{content}")
         return "\n\n".join(blocks)
 
     def write(self, question: str, sources: List[Dict], mode: str = "balanced",

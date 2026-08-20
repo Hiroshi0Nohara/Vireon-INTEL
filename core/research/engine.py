@@ -106,7 +106,8 @@ class DeepResearch:
 
     def research(self, query: str, mode: str = "balanced",
                  top_sources: int = 6, max_candidates: int = 40,
-                 stream: bool = False, persist: bool = False) -> Dict:
+                 stream: bool = False, persist: bool = False,
+                 max_context_tokens: int = 6000) -> Dict:
         t0 = time.time()
         classification = self.classifier.classify(query)
         standalone = classification.get("standalone") or query
@@ -124,8 +125,13 @@ class DeepResearch:
         enriched = self._deep_crawl(standalone, candidates)
         # 3. rerank
         ranked = self._rerank(standalone, enriched, top_sources)
-        # 4. write cited answer
-        answer, sources = self.writer.write(standalone, ranked, mode=mode, stream=stream)
+        # 3b. fit the context within the model's token budget (token-limit
+        #     workaround). Only the most relevant, budgeted chunks with FULL
+        #     urls are passed to the writer.
+        from core.research.context import ContextWindowManager
+        selected = ContextWindowManager(max_context_tokens=max_context_tokens).build_context(ranked)
+        # 4. write cited answer (using the budgeted chunks as sources)
+        answer, sources = self.writer.write(standalone, selected, mode=mode, stream=stream)
 
         # Release any aiohttp session created by AI/network calls on this run.
         if self.ai_client is not None:

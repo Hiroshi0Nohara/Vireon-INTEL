@@ -142,9 +142,41 @@ class DreadScraper:
 
     # -- transport ----------------------------------------------------------
 
-    async def _fetch(self, url: str) -> str:
-        """Fetch page HTML: rendered browser (browser-use) -> static aiohttp."""
-        # Try rendered first (Dread requires JS + may CAPTCHA).
+    async def _fetch(self, url: str, max_challenge_waits: int = 3) -> str:
+        """Fetch page HTML: rendered browser (browser-use) -> static aiohttp.
+
+        Detects anti-bot challenge pages (CAPTCHA / browser-check / ddos-guard,
+        which Dread and similar forums use) and waits the documented 1-3 minutes
+        before retrying, up to ``max_challenge_waits``. Does NOT solve captchas.
+        """
+        from core.crawlers.challenges import detect_challenge, recommended_wait
+        import asyncio as _asyncio
+
+        for attempt in range(max_challenge_waits + 1):
+            html = await self._fetch_once(url)
+            if not html:
+                return ""
+            title = ""
+            try:
+                from bs4 import BeautifulSoup
+                soup = BeautifulSoup(html, "html.parser")
+                title = soup.title.get_text(strip=True) if soup.title else ""
+            except Exception:
+                pass
+            chal = detect_challenge(html, title=title, url=url)
+            if not chal["challenged"]:
+                return html
+            if attempt >= max_challenge_waits:
+                logger.warning("challenge persists after %d waits for %s (%s)",
+                               max_challenge_waits, url, chal["kind"])
+                return ""  # give up gracefully
+            wait = recommended_wait(chal)
+            logger.info("detected %s on %s; waiting %.0fs before retry",
+                        chal["kind"], url, wait)
+            self._sleep(wait)
+
+    async def _fetch_once(self, url: str) -> str:
+        """Single fetch attempt (rendered browser first, then static)."""
         try:
             from core.crawlers.browser_use_agent import BrowserUseAgent
             result = await BrowserUseAgent().crawl(url)
@@ -152,7 +184,6 @@ class DreadScraper:
                 return result.get("html") or result.get("text") or ""
         except Exception as e:
             logger.debug("rendered fetch failed: %s", e)
-        # Static fallback
         import aiohttp
         try:
             async with aiohttp.ClientSession() as s:
