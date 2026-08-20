@@ -55,8 +55,10 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
 - ✅ **Dedup / independent-source** (#2, §31/32/60/134): `core/research/duplicates.py` (SimHash).
 - ✅ **SBOM / third-party manifest / lock** (#8, §100/101/102): `build_sbom.py` + artifacts.
 
+## Progress (batch 2)
+- ✅ **Contradiction detection** (#4, §45/62): `core/research/contradiction.py` (polarity + numeric conflicts).
+
 ## Next implementation batch
-- #4 Contradiction detection (§45) — group conflicting claims, surface in answer.
 - #6 Temporal index + historical versioning (§41/42) — first/last_seen, page-change diffs.
 - #9 Backup/restore + investigation package (§72/113/114).
 - #10 Source reliability / evidence strength (§59/125).
