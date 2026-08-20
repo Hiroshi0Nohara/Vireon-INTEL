@@ -59,21 +59,22 @@ class BackupManager:
         pkg = Path(package)
         if not pkg.exists():
             return {"ok": False, "error": "package not found"}
-        if verify:
+        try:
             with zipfile.ZipFile(pkg) as z:
                 if "MANIFEST.json" not in z.namelist():
                     return {"ok": False, "error": "not a valid vireon backup (no MANIFEST)"}
                 manifest = json.loads(z.read("MANIFEST.json"))
-                if "database_sha256" in manifest:
+                if verify and "database_sha256" in manifest:
                     raw = z.read("database/vireon_intel.db")
                     if hashlib.sha256(raw).hexdigest() != manifest["database_sha256"]:
                         return {"ok": False, "error": "checksum mismatch - refusing restore"}
+                db_raw = z.read("database/vireon_intel.db")
+        except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, OSError) as e:
+            return {"ok": False, "error": f"invalid backup package: {e}"}
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
-        with zipfile.ZipFile(pkg) as z:
-            raw = z.read("database/vireon_intel.db")
-        # Write to the exact configured target path (rename from extracted name).
+        # Write to the exact configured target path.
         with open(self.db_path, "wb") as f:
-            f.write(raw)
+            f.write(db_raw)
         return {"ok": True, "restored": str(pkg)}
 
 
