@@ -81,3 +81,17 @@ def test_cli_research_flag_exists():
         cwd=root, capture_output=True, text=True, timeout=120)
     # should either complete or hit the deep-research path; must not crash on argparse
     assert "usage:" not in r.stderr  # no argparse error
+
+
+def test_requirements_have_no_stdlib_names():
+    """requirements files must not list stdlib-only modules (breaks pip)."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    stdlib = {"sqlite3", "asyncio", "concurrent.futures", "mimetypes", "dataclasses"}
+    for fn in ("requirements.txt", "requirements_windows.txt", "requirements_windows_8.txt"):
+        p = os.path.join(root, fn)
+        if not os.path.exists(p):
+            continue
+        for line in open(p):
+            name = line.strip().split("==")[0].split(">=")[0].split("[")[0].strip()
+            if name and name in stdlib:
+                assert False, f"{fn} contains stdlib-only module: {name}"
