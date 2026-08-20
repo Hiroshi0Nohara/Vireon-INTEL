@@ -82,15 +82,32 @@ class DreadScraper:
     # -- HTML parsing (Dread .title selector) ------------------------------
 
     def extract_post_links(self, html: str, base_url: str) -> List[str]:
-        """Extract post URLs from Dread HTML using the verified .title class."""
+        """Extract post URLs from Dread HTML using the verified .title selector.
+
+        Robust across 2026-era markup: matches both an anchor whose own class is
+        `title` AND an anchor nested inside a `.title` container. Falls back to
+        any `.onion` href when no title-class anchors exist.
+        """
         from bs4 import BeautifulSoup
         soup = BeautifulSoup(html, "html.parser")
         from urllib.parse import urljoin
         links = []
-        for e in soup.find_all(class_=POST_TITLE_CLASS):
+        # 1) anchors with class=title (verified Dread selector)
+        for e in soup.find_all("a", class_=POST_TITLE_CLASS):
             href = e.get("href")
             if href:
                 links.append(urljoin(base_url, href))
+        # 2) anchors nested inside a .title container (robustness)
+        if not links:
+            for container in soup.find_all(class_=POST_TITLE_CLASS):
+                a = container.find("a", href=True)
+                if a and a.get("href"):
+                    links.append(urljoin(base_url, a["href"]))
+        # 3) generic fallback: any .onion link
+        if not links:
+            for a in soup.find_all("a", href=True):
+                if ".onion" in a["href"]:
+                    links.append(urljoin(base_url, a["href"]))
         # Dedup preserve order
         seen = set()
         out = []

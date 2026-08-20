@@ -126,3 +126,13 @@ def test_universal_scraper_detects_forum():
     # site-type detection on a forum page
     stype = u.detect_site_type(_js_rendered_forum_html(), "http://dread.onion")
     assert stype in ("forum", "marketplace", "general")
+
+
+def test_dread_robust_2026_markup_variants():
+    """Dread link extraction must handle nested/container .title markup + generic."""
+    from core.crawlers.dread_scraper import DreadScraper
+    s = DreadScraper()
+    nested = '<span class="title"><a href="/d/2/y">Y</a></span>'
+    assert any("/d/2/y" in u for u in s.extract_post_links(nested, "http://dread.onion"))
+    generic = '<a href="http://zzzz....onion/z">Z</a>'
+    assert any("zzzz" in u for u in s.extract_post_links(generic, "http://dread.onion"))
