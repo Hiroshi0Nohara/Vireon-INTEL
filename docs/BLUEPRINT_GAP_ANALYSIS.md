@@ -69,6 +69,16 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
 ## Progress (batch 5)
 - ✅ **Source reliability + evidence strength** (#10, §59/125/126): `core/research/reliability.py`.
 
+## Progress (batch 6)
+- ✅ **Entity resolution + knowledge graph** (#5, §38/39/40/93): `core/research/entities.py`,
+  wired into research (entity_ids + graph in results).
+- ✅ **SECTION 1** Stateful Query Orchestration: `core/research/orchestrator.py` (async job +
+  heartbeat, WAITING state, zero drops over long wait).
+- ✅ **SECTION 2** Headless AST Form Traversal: `core/research/form_traversal.py` (public
+  search-form parse/submit + pagination siblings; authorized/public forms only, no CAPTCHA defeat).
+- ✅ **SECTION 3** In-Flight Vector Quantization: `core/research/vector_select.py`
+  (semantic selection vs query vector, strict threshold, guaranteed token target
+  `<= limit - 150` per §47).
+
 ## Next implementation batch
-- #7 Corroboration / source-lineage (§32/60/135) wiring into research output (dedup + reliability + contradictions surfaced together).
-- Entity resolution + knowledge graph (#5, §39/40/93).
+- #7 Corroboration / source-lineage (§32/60/135) surfaced together in research output.
