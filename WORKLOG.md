@@ -27,6 +27,9 @@ Running log of what has been done and what is pending. Updated continuously.
 - [x] Comprehensive `/api/system/health` readiness endpoint.
 - [x] `build_dist.py` now ships `live_field_test.py` + `native/install_browsers.sh/.bat` in the CD.
 - [ ] Live Tor field test on a Tor+browser machine (CANNOT be done in this sandbox).
+- [x] API self-documentation: `/api/openapi.json` + `/api/docs` (62 endpoints).
+- [x] Deep Research answer renders as markdown with clickable `[n]` citations linking to source cards.
+- [x] CLI `--research` deep-research mode with full-link sources.
 - [ ] Attach built CD artifacts to a GitHub Release.
 - [ ] Blueprint-driven work (blueprint file not received in sandbox).
 
