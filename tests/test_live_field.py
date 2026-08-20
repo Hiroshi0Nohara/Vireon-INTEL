@@ -55,3 +55,16 @@ def test_puppeteer_detection():
     """Puppeteer detection helper returns a bool without crashing."""
     from core.crawlers.browser_use_agent import _try_puppeteer
     assert isinstance(_try_puppeteer(), bool)
+
+
+def test_health_endpoint_reports_subsystems():
+    """GET /api/system/health must report DB, monitoring, engines, browsers."""
+    from app import create_app
+    app = create_app()
+    app.config["TESTING"] = True
+    j = app.test_client().get("/api/system/health").get_json()
+    assert j["status"] in ("healthy", "degraded")
+    assert "database" in j["services"]
+    assert "counts" in j and "onion_sites" in j["counts"]
+    assert "crawler_engines" in j and "dread" in j["crawler_engines"]
+    assert "browsers" in j

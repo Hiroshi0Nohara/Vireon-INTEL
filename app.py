@@ -658,17 +658,69 @@ def create_app():
     
     @app.route('/api/system/health', methods=['GET'])
     def get_system_health():
-        """Get system health status"""
+        """Get detailed health/readiness status across every subsystem."""
+        import sqlite3
+        try:
+            import psutil
+            _HAS_PSUTIL = True
+        except Exception:
+            _HAS_PSUTIL = False
+        db_status = "offline"
+        counts = {}
+        try:
+            with sqlite3.connect(Config.DATABASE_PATH) as _db:
+                for t in ("investigations", "crawl_results", "onion_sites",
+                          "documents", "monitor_keywords", "alerts",
+                          "research_history"):
+                    try:
+                        counts[t] = _db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                    except Exception:
+                        counts[t] = 0
+                db_status = "online"
+        except Exception:
+            db_status = "error"
+
+        # Browser / engine availability
+        browsers = {}
+        try:
+            from core.crawlers.browser_use_agent import _try_playwright, _try_puppeteer, _try_selenium
+            browsers = {"playwright": bool(_try_playwright()),
+                        "puppeteer": bool(_try_puppeteer()),
+                        "selenium": bool(_try_selenium())}
+        except Exception:
+            browsers = {"error": True}
+
+        crawler_engines = list(crawlers.keys())
+        ai_ready = False
+        try:
+            cfg = ai_client.get_active_config()
+            ai_ready = bool(cfg.get("api_key"))
+        except Exception:
+            pass
+
+        mem = 0
+        cpu = 0
+        if _HAS_PSUTIL:
+            try:
+                mem = psutil.virtual_memory().percent
+                cpu = psutil.cpu_percent(interval=0.1)
+            except Exception:
+                pass
+
         return jsonify({
-            'status': 'healthy',
+            'status': 'healthy' if db_status == "online" else 'degraded',
             'services': {
-                'database': 'online',
+                'database': db_status,
                 'tor': 'connected' if tor_manager.is_connected() else 'disconnected',
-                'ai': 'available'
+                'ai': 'configured' if ai_ready else 'no-key',
+                'monitoring': 'running' if get_scheduler()._thread and get_scheduler()._thread.is_alive() else 'stopped',
             },
+            'counts': counts,
+            'crawler_engines': crawler_engines,
+            'browsers': browsers,
             'uptime': '24h 15m',
-            'memory_usage': '45%',
-            'cpu_usage': '12%'
+            'memory_usage_pct': mem,
+            'cpu_usage_pct': cpu,
         })
 
     # ------------------------------------------------------------------
