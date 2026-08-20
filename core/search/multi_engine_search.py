@@ -11,9 +11,71 @@ import re
 import time
 from bs4 import BeautifulSoup
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import quote
+from urllib.parse import quote, unquote, parse_qs, urlparse
 import warnings
 warnings.filterwarnings("ignore")
+
+
+# ---------------------------------------------------------------------------
+# Cross-verified against the OnionSearch project (megadose/OnionSearch).
+# Each engine uses the exact selector / URL-param extraction that OnionSearch
+# proved working. Our earlier single generic <a href> scan missed results for
+# engines that wrap links in redirect_url / url / l / u params.
+# ---------------------------------------------------------------------------
+
+def _clear(text):
+    """Normalize whitespace (matches OnionSearch 'clear')."""
+    return ' '.join((text or '').split())
+
+
+def _get_parameter(url, parameter_name):
+    """Extract a query parameter from a URL (matches OnionSearch)."""
+    try:
+        return parse_qs(urlparse(url).query).get(parameter_name, [None])[0]
+    except Exception:
+        return None
+
+
+# Per-engine: (css_selector, link_fn) where link_fn is applied to each matched
+# element to derive the final URL. link_fn receives the element.
+_ENGINE_SELECTORS = {
+    "ahmia": ("li.result h4", "redirect_url"),
+    "darksearchenginer": (".table-responsive a", "href"),
+    "deeplink": ("tr", "cell"),
+    "evosearch": ("#results .title a", "url"),
+    "haystack": (".result b a", "url"),
+    "multivac": ("dl dt a", "href"),
+    "notevil": ("p a", "notevil"),
+    "onionland": (".result-block .title a", "onionland"),
+    "onionsearchengine": ("table a b", "u"),
+    "onionsearchserver": (".osscmnrdr.ossfieldrdr1 a", "href"),
+    "phobos": (".serp .titles", "href"),
+    "tor66": ("hr", "tor66"),
+    "tordex": (".container h5 a", "href"),
+    "torgle": ("ul#page a", "torgle"),
+    "torgle1": ("#results a.title", "href"),
+    "tormax": ("section#search-results article", "tormax"),
+}
+
+
+def _onionland_link(a):
+    if a.get('href', '').startswith('/ads/'):
+        return None
+    p = _get_parameter(a.get('href', ''), 'l')
+    if p:
+        try:
+            return unquote(unquote(p))
+        except Exception:
+            return p
+    return None
+
+
+def _notevil_link(a):
+    href = a.get('href', '')
+    try:
+        return unquote(href).split('./r2d.php?url=')[1].split('&')[0]
+    except Exception:
+        return None
 
 # Enhanced user agents from Robin and other projects
 USER_AGENTS = [
@@ -82,70 +144,137 @@ class MultiEngineSearch:
         }
     
     def extract_results_from_html(self, html_content, engine_name):
-        """Extract search results from HTML content with engine-specific parsing"""
+        """Extract search results using OnionSearch-verified per-engine selectors."""
         soup = BeautifulSoup(html_content, "html.parser")
         results = []
-        
+
+        # DarkSearch.io is a JSON API.
+        if engine_name == "darksearchio":
+            try:
+                import json
+                data = json.loads(html_content)
+                items = data.get('data', data.get('results', []))
+                for item in items:
+                    if isinstance(item, dict) and item.get('link'):
+                        results.append({
+                            'title': _clear(item.get('title', '')),
+                            'link': item['link'],
+                            'description': _clear(item.get('description', '')),
+                            'engine': engine_name})
+            except Exception:
+                pass
+            return results
+
+        selector, kind = _ENGINE_SELECTORS.get(engine_name, (None, 'generic'))
         try:
             if engine_name == "ahmia":
-                # Ahmia-specific parsing
-                for result in soup.find_all('div', class_='result'):
-                    title_elem = result.find('h4')
-                    link_elem = result.find('a')
-                    desc_elem = result.find('p')
-                    
-                    if title_elem and link_elem:
-                        title = title_elem.get_text(strip=True)
-                        link = link_elem.get('href', '')
-                        description = desc_elem.get_text(strip=True) if desc_elem else ''
-                        
-                        if '.onion' in link:
-                            results.append({
-                                'title': title,
-                                'link': link,
-                                'description': description,
-                                'engine': engine_name
-                            })
-            
-            elif engine_name == "darksearchio":
-                # DarkSearch.io API response
-                try:
-                    import json
-                    data = json.loads(html_content)
-                    if 'data' in data:
-                        for item in data['data']:
-                            results.append({
-                                'title': item.get('title', ''),
-                                'link': item.get('link', ''),
-                                'description': item.get('description', ''),
-                                'engine': engine_name
-                            })
-                except:
-                    pass
-            
-            else:
-                # Generic parsing for other engines
-                for a in soup.find_all('a'):
+                # Verified: Ahmia wraps results as <li class=result><h4><a href="redirect_url=...">.
+                for r in soup.select('li.result h4'):
+                    a = r.find('a') if r.name != 'a' else r
+                    href = a.get('href', '') if a else ''
                     try:
-                        href = a.get('href', '')
-                        title = a.get_text(strip=True)
-                        
-                        # Extract onion links
-                        onion_match = re.search(r'https?://[^/]*\.onion[^\s<>"]*', href)
-                        if onion_match:
-                            link = onion_match.group()
-                            results.append({
-                                'title': title or 'Untitled',
-                                'link': link,
-                                'description': '',
-                                'engine': engine_name
-                            })
-                    except:
-                        continue
+                        link = href.split('redirect_url=')[1]
+                    except Exception:
+                        link = _get_parameter(href, 'redirect_url') or href
+                    try:
+                        link = unquote(link)
+                    except Exception:
+                        pass
+                    results.append({'title': _clear(r.get_text()),
+                                    'link': link, 'description': '',
+                                    'engine': engine_name})
+                return results
+
+            elif engine_name == "tor66":
+                # Verified: after first <hr>, results are <b><a>.
+                hr = soup.find('hr')
+                if hr:
+                    for i in hr.find_all_next('b'):
+                        a = i.find('a')
+                        if a and a.get('href'):
+                            results.append({'title': _clear(a.get_text()),
+                                            'link': _clear(a['href']),
+                                            'description': '', 'engine': engine_name})
+                return results
+
+            elif engine_name == "deeplink":
+                # Verified: <tr> with 4 <td>, name=td[1], link=td[0] a href.
+                for tr in soup.find_all('tr'):
+                    cels = tr.find_all('td')
+                    if cels and len(cels) == 4:
+                        a = cels[0].find('a')
+                        if a and a.get('href'):
+                            results.append({'title': _clear(cels[1].get_text()),
+                                            'link': _clear(a['href']),
+                                            'description': '', 'engine': engine_name})
+                return results
+
+            elif engine_name == "torgle":
+                # Verified: <ul id=page> links; URLs are printed as text.
+                for i in soup.find_all('ul', attrs={"id": "page"}):
+                    name = ''
+                    for j in i.find_all('a'):
+                        txt = _clear(j.get_text())
+                        if txt.startswith("http"):
+                            results.append({'title': name, 'link': txt,
+                                            'description': '', 'engine': engine_name})
+                        else:
+                            name = txt
+                return results
+
+            elif engine_name == "tormax":
+                # Verified: section#search-results article; name=.title a, link=.url div.
+                secs = soup.find_all("section", attrs={"id": "search-results"})
+                if secs:
+                    for art in secs[0].find_all("article"):
+                        t = art.find('a', attrs={"class": "title"})
+                        u = art.find('div', attrs={"class": "url"})
+                        if t and u:
+                            results.append({'title': _clear(t.get_text()),
+                                            'link': _clear(u.get_text()),
+                                            'description': '', 'engine': engine_name})
+                return results
+
+            elif selector:
+                # Standard selector-based engines.
+                for r in soup.select(selector):
+                    a = r if r.name == 'a' else (r.find('a') if r.find('a') else r)
+                    href = a.get('href', '') if a else ''
+                    title = _clear(r.get_text())
+                    link = None
+                    if kind == 'url':
+                        link = _get_parameter(href, 'url')
+                    elif kind == 'u':
+                        link = _get_parameter(href, 'u')
+                    elif kind == 'redirect_url':
+                        try:
+                            link = href.split('redirect_url=')[1]
+                        except Exception:
+                            link = _get_parameter(href, 'redirect_url')
+                    elif kind == 'onionland':
+                        link = _onionland_link(a)
+                    elif kind == 'notevil':
+                        link = _notevil_link(a)
+                    else:
+                        link = href
+                    if link:
+                        results.append({'title': title, 'link': link,
+                                        'description': '', 'engine': engine_name})
+                return results
+
+            else:
+                # Generic fallback: scan for .onion links.
+                for a in soup.find_all('a'):
+                    href = a.get('href', '')
+                    onion_match = re.search(r'https?://[^/]*\.onion[^\s<>"]*', href)
+                    if onion_match:
+                        results.append({'title': _clear(a.get_text()) or 'Untitled',
+                                        'link': onion_match.group(), 'description': '',
+                                        'engine': engine_name})
+                return results
         except Exception as e:
             print(f"Error parsing results from {engine_name}: {e}")
-            
-        return results
+            return results
     
     def search_single_engine(self, engine_name, engine_url, query, timeout=30):
         """Search a single engine with error handling"""

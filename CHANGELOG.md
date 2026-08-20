@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.3 — Cross-verification pass against the 20+ mixed repos
+
+### Real bugs found and fixed via cross-verification
+1. **OnionSearch per-engine selectors** (`core/search/multi_engine_search.py`):
+   our generic `<a href>` scan missed results for engines that wrap links in
+   redirect/query params. Ported OnionSearch's verified selectors: Ahmia
+   `li.result h4` + `redirect_url=` unwrap+unquote, OnionLand double-encoded
+   `l` param, Haystack/Evosearch `url` param, Phobos `.serp .titles`, tor66
+   after-`<hr>`, deeplink `<tr>` cells, torgle `#page`, tormax
+   `#search-results article`, plus darksearchio JSON. `ahmia_search` also
+   updated to the verified `redirect_url` extraction with `cite` fallback.
+2. **Schema conflict** (`core/crawlers/enhanced_crawler.py` + `api/enhanced_routes.py`):
+   `EnhancedCrawler()` instantiated at import time in `enhanced_routes` created a
+   `crawl_results` table with a DIFFERENT schema than the canonical one, breaking
+   `init_db_sync()` ("no such column: investigation_id"). Fixed by moving the
+   enhanced crawler to its own `enhanced_crawl_results` table.
+3. **Link classification** (`enhanced_crawler`): urljoin against a `.onion` base
+   mislabeled relative links as `.onion`; now classifies by raw href scheme
+   (mailto/tel/file/onion/external) per TorCrawl.py.
+4. **Dread** (prior pass): verified URL patterns, `.title` selector, checkpoint/
+   resume, rate-limit pacing, rendered transport.
+
+### Verified-correct (matches the working repos, no change needed)
+- `multi_engine_search` endpoints + onion-link regex match robin's `search.py`.
+- `email_extractor` covers TorBot's `mailto:`-href emails (searches raw HTML).
+- Seed-based discovery is more robust than VigilantOnion's dead `/discover` endpooint.
+- darkdump confirms Ahmia `ahmiaResultsPage` container + title-from-`a` (ours is compatible).
+
+### Native v3 edge runtime (scaffold) + Research history
+- Rust crate `native/rust/v3/` + Go port `go_v3.go` (build on target machine).
+- `research_history` table; `POST /api/research` persists; results indexed into
+  FTS and searchable via `/api/local/search`.
+
+# Changelog
+
 ## 1.0.3 — Dread corrections + native v3 edge runtime + research history
 
 ### Verified against the working dread-scraper
