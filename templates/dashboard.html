@@ -258,6 +258,10 @@
                     <i class="fas fa-tools"></i>
                     Tools
                 </a>
+                <a href="#research" class="nav-link">
+                    <i class="fas fa-graduation-cap"></i>
+                    Deep Research
+                </a>
                 <a href="#index" class="nav-link">
                     <i class="fas fa-database"></i>
                     Search Index
@@ -634,6 +638,41 @@
             </div>
         </section>
         
+        <!-- Deep Research Section (Perplexity-style answer engine) -->
+        <section id="research" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-graduation-cap"></i> Deep Research</h2>
+                <p>Ask a question and get a synthesized, cited answer across the onion web</p>
+            </div>
+            <div class="panel" style="text-align:center;">
+                <h3 style="font-size:1.4rem;margin-bottom:10px;">What do you want to research?</h3>
+                <form id="researchForm" class="investigation-form">
+                    <input type="text" id="researchQuery" placeholder="e.g. Which bitcoin mixers are most anonymous? What do people say about X marketplace?" style="font-size:1.05rem;padding:14px;">
+                    <button type="submit" class="btn btn-primary">Research</button>
+                </form>
+                <div style="margin-top:8px;font-size:0.85rem;opacity:0.7;">
+                    Mode:
+                    <select id="researchMode" style="padding:4px;">
+                        <option value="balanced">Balanced</option>
+                        <option value="speed">Speed</option>
+                        <option value="quality">Deep / Quality</option>
+                    </select>
+                </div>
+            </div>
+            <div class="panel">
+                <h3><i class="fas fa-list"></i> Sources Found</h3>
+                <div id="researchSources" class="activity-list">
+                    <p style="opacity:0.6;">Sources will appear here.</p>
+                </div>
+            </div>
+            <div class="panel">
+                <h3><i class="fas fa-file-lines"></i> Synthesized Answer</h3>
+                <div id="researchAnswer" class="activity-list" style="white-space:pre-wrap;">
+                    <p style="opacity:0.6;">Run a research query to generate an answer.</p>
+                </div>
+            </div>
+        </section>
+
         <!-- Search Index Section -->
         <section id="index" class="section">
             <div class="section-header">

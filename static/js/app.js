@@ -85,6 +85,9 @@ class VireonIntel {
         // License
         const lf = document.getElementById('licenseForm');
         if (lf) lf.addEventListener('submit', e => { e.preventDefault(); this.activateLicense(); });
+        // Deep research
+        const rsf = document.getElementById('researchForm');
+        if (rsf) rsf.addEventListener('submit', e => { e.preventDefault(); this.runResearch(); });
         
         // Settings tabs
         document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1153,6 +1156,56 @@ class VireonIntel {
         try { const d=await (await fetch('/api/license/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})})).json();
               this.showNotification(d.message||'License result', d.success?'success':'error'); this.loadLicenseStatus();
         } catch(e){ this.showNotification('Activation failed','error'); }
+    }
+
+    // ------------------------------------------------------------------
+    // Deep research (Perplexity-style)
+    // ------------------------------------------------------------------
+    async runResearch() {
+        const q=document.getElementById('researchQuery').value.trim();
+        const mode=document.getElementById('researchMode').value;
+        const srcBox=document.getElementById('researchSources');
+        const ansBox=document.getElementById('researchAnswer');
+        if(!q){ ansBox.innerHTML='<p style="opacity:.6;">Enter a research question.</p>'; return; }
+        srcBox.innerHTML='<p style="opacity:.6;">Searching sources...</p>';
+        ansBox.innerHTML='<p style="opacity:.6;">Synthesizing answer...</p>';
+        try {
+            // SSE streaming
+            const res=await fetch('/api/research/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,mode})});
+            if(!res.ok || !res.body){ await this.runResearchPlain(q,mode); return; }
+            const reader=res.body.getReader();
+            const dec=new TextDecoder(); let buf='';
+            let answer=''; let sources=[];
+            const srcByUrl={};
+            for(;;){
+                const {done,value}=await reader.read(); if(done) break;
+                buf+=dec.decode(value,{stream:true});
+                let idx;
+                while((idx=buf.indexOf('\n\n'))>=0){
+                    const evt=buf.slice(0,idx); buf=buf.slice(idx+2);
+                    if(evt.startsWith('data:')){
+                        try{
+                            const d=JSON.parse(evt.slice(5).trim());
+                            if(d.type==='sources'){ sources=d.data||[];
+                                srcBox.innerHTML=sources.map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;">${s.url} — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+                            } else if(d.type==='chunk'){ answer+=d.data; ansBox.innerHTML=answer+'<span class="caret"></span>'; }
+                            else if(d.type==='done'){ }
+                        }catch(e){}
+                    }
+                }
+            }
+            ansBox.innerHTML=answer||'<p style="opacity:.6;">No answer generated.</p>';
+        } catch(e){
+            console.error('research stream failed', e);
+            await this.runResearchPlain(q,mode);
+        }
+    }
+    async runResearchPlain(q, mode) {
+        try{
+            const d=await (await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,mode})})).json();
+            document.getElementById('researchSources').innerHTML=(d.sources||[]).map((s,i)=>`<div class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;">${s.url} — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+            document.getElementById('researchAnswer').innerHTML=(d.answer||'').replace(/\n/g,'<br>');
+        }catch(e){ document.getElementById('researchAnswer').innerHTML='<p style="color:var(--danger-color);">Research failed.</p>'; }
     }
 }
 

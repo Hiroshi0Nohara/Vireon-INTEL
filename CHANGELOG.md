@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.0.3 — Deep-research engine (Perplexity-for-the-onion-web)
+
+### Merged from real source study of four projects
+Cloned and studied **scira**, **Perplexica**, **browser-use**, and **cua**; ported
+their core techniques into Vireon-INTEL's backend as one fused pipeline (no
+separate tools/modules/services):
+
+- **Perplexica**: classifier -> researcher agent loop -> embedding re-ranking ->
+  writer with inline `[n]` citations. Ported: `classifier.py`, `search_sources.py`
+  (metasearch + dedup), `extractor.py` ("extracted_facts" dense-fact extraction),
+  `rerank.py` (cosine relevance; offline n-gram vector fallback), `writer.py`
+  (cited answer + SSE streaming).
+- **scira**: multi-search-client fusion with domain+URL dedup, clean title/domain
+  normalization (in `search_sources.py`).
+- **browser-use**: rendered-crawl agent — serialize clickable DOM -> pick action
+  (click/scroll) -> observe -> repeat. Ported `core/crawlers/browser_use_agent.py`
+  (playwright/selenium/static fallback) and registered as a crawler engine.
+- **cua**: isolated worker execution. Ported `core/workers.py` (bounded WorkerPool
+  with per-task error envelopes + isolated per-worker SQLite connections).
+
+New UI: **Deep Research** section (ask a question, get synthesized cited answer +
+sources, streaming). New API: `POST /api/research`, `POST /api/research/stream`
+(SSE), `GET /api/research/engines`.
+
+# Changelog
+
 ## 1.0.2 — Turnkey sellable release
 
 ### Native acceleration (real DLL/SO)

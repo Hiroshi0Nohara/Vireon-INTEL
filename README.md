@@ -25,6 +25,23 @@ Users must comply with all applicable laws and regulations. The developers are n
 
 ## 🚀 Features
 
+### Deep-Research Engine ("Perplexity for the onion web")
+Ask a natural-language question and Vireon-INTEL produces a synthesized, **cited
+answer** — the literal Perplexity experience for the onion web:
+
+1. **Classify** the query (dark-web / forum / general) + standalone follow-up.
+2. **Gather evidence** across offline FTS index, seed directory, Ahmia, and
+   multi-engine dark-web search.
+3. **Deep-crawl** JS-heavy/anti-bot pages with a browser-use-style rendered agent.
+4. **Extract dense facts** (Perplexica "extracted_facts" technique).
+5. **Re-rank** results by relevance (embedding cosine similarity).
+6. **Synthesize** a cited answer with inline `[n]` citations, streamed live (SSE).
+
+This fuses techniques ported from **scira**, **Perplexica**, **browser-use**, and
+**cua** into one core pipeline (no separate tools/services). Endpoints:
+`POST /api/research`, `POST /api/research/stream` (SSE), `GET /api/research/engines`.
+UI: **Deep Research** section.
+
 ### Core Capabilities
 - **AI-Powered Analysis**: Advanced LLM integration for intelligent query refinement and result analysis
 - **Multi-Engine Search**: Ahmia, TORCH, and custom search engines

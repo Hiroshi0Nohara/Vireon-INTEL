@@ -22,6 +22,8 @@ from core.crawlers.onion_crawler import OnionCrawler
 from core.crawlers.forum_scraper import ForumScraper
 from core.crawlers.enhanced_crawler import EnhancedCrawler
 from core.crawlers.crawl4ai_adapter import Crawl4AIAdapter
+from core.crawlers.browser_use_agent import BrowserUseAgent
+from core.workers import get_pool
 from core.scrapers.universal_scraper import UniversalScraper
 from core.analyzers.metadata_extractor import MetadataExtractor
 from core.analyzers.email_extractor import EmailExtractor
@@ -72,7 +74,8 @@ def create_app():
         'forum': ForumScraper(),
         'enhanced': EnhancedCrawler(),
         'universal': UniversalScraper(),
-        'crawl4ai': Crawl4AIAdapter()
+        'crawl4ai': Crawl4AIAdapter(),
+        'browser_use': BrowserUseAgent()
     }
     
     # Enhanced analyzers
@@ -839,5 +842,85 @@ def create_app():
     from core.monitor import get_scheduler
     get_scheduler().interval_seconds = int(os.environ.get('MONITOR_INTERVAL_SECONDS', '300'))
     get_scheduler().start()
+
+    # ------------------------------------------------------------------
+    # Deep-research engine (Perplexity-for-the-onion-web)
+    # ------------------------------------------------------------------
+    from core.research.engine import DeepResearch
+
+    @app.route('/api/research', methods=['POST'])
+    def research():
+        data = request.get_json() or {}
+        query = (data.get('query') or '').strip()
+        if not query:
+            return jsonify({'error': 'query is required'}), 400
+        dr = DeepResearch(ai_client=ai_client,
+                          db_path=Config.DATABASE_PATH,
+                          include_live=bool(data.get('include_live', False)))
+        mode = data.get('mode', 'balanced')
+        top_sources = data.get('top_sources', 6)
+        result = dr.research(query, mode=mode, top_sources=top_sources,
+                             stream=False)
+        # materialize answer (it's a string here since stream=False)
+        return jsonify(result)
+
+    @app.route('/api/research/stream', methods=['POST'])
+    def research_stream():
+        """Stream the synthesized answer as Server-Sent Events (text chunks)."""
+        data = request.get_json() or {}
+        query = (data.get('query') or '').strip()
+        if not query:
+            return jsonify({'error': 'query is required'}), 400
+        dr = DeepResearch(ai_client=ai_client, db_path=Config.DATABASE_PATH,
+                          include_live=bool(data.get('include_live', False)))
+        mode = data.get('mode', 'balanced')
+
+        from flask import Response, stream_with_context
+
+        def generate():
+            # classification + gathering happen before the stream
+            classification = dr.classifier.classify(query)
+            yield f"data: {json.dumps({'type': 'classification', 'data': classification})}\n\n"
+            if not classification.get('skip_search'):
+                sq = classification.get('standalone') or query
+                candidates = dr._gather(sq, 40)
+                enriched = dr._deep_crawl(sq, candidates)
+                ranked = dr._rerank(sq, enriched, 6)
+                src_payload = [{"url": s.get("url"), "title": s.get("title"),
+                                "score": s.get("score", 0)} for s in ranked]
+                yield "data: " + json.dumps({"type": "sources",
+                                             "data": src_payload}) + "\n\n"
+            else:
+                ranked = []
+            sq = classification.get('standalone') or query
+            ans_iter, sources = dr.writer.write(sq, ranked, mode=mode, stream=True)
+            for chunk in ans_iter:
+                yield "data: " + json.dumps({"type": "chunk", "data": chunk}) + "\n\n"
+            done_payload = {"sources": [{"url": s.get("url"),
+                                         "title": s.get("title")} for s in sources]}
+            yield "data: " + json.dumps({"type": "done", "data": done_payload}) + "\n\n"
+
+        return Response(stream_with_context(generate()),
+                        mimetype='text/event-stream',
+                        headers={'Cache-Control': 'no-cache',
+                                 'X-Accel-Buffering': 'no'})
+
+    @app.route('/api/research/engines', methods=['GET'])
+    def research_engines():
+        engines = []
+        for name, crawler in crawlers.items():
+            try:
+                if hasattr(crawler, 'get_available_engines'):
+                    engines.extend(crawler.get_available_engines())
+                else:
+                    engines.append({"id": name, "name": name, "available": True})
+            except Exception:
+                engines.append({"id": name, "name": name, "available": False})
+        from core.research.search_sources import SearchSources
+        src = SearchSources()
+        return jsonify({'engines': engines,
+                        'local_index_available': src.local is not None,
+                        'seed_directory_available': src.seed is not None,
+                        'worker_pool': get_pool().max_workers})
 
     return app

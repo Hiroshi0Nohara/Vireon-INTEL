@@ -1,0 +1,146 @@
+"""
+Deep-research engine (Perplexity-for-the-onion-web core).
+
+Orchestrates the merged pipeline (Perplexica classifier->researcher->writer,
+scira multi-source fusion + dedup, browser-use rendered crawl, cua worker pool):
+
+  query
+   -> classify (dark-web vs forum vs general)  [classifier]
+   -> gather candidates across channels        [search_sources + worker pool]
+   -> deep-crawl top candidates (rendered)     [browser-use/crawl4ai engine]
+   -> dense fact extraction                    [extractor]
+   -> embedding re-ranking by relevance        [rerank]
+   -> writer synthesizes cited [n] answer      [writer]
+
+Exposes both a full-result API and a streaming variant.
+"""
+
+import logging
+import re
+import time
+from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+
+class DeepResearch:
+    def __init__(self, ai_client=None, db_path=None, include_live: bool = False):
+        self.ai_client = ai_client
+        self.include_live = include_live
+        self.db_path = db_path
+        from core.research.classifier import QueryClassifier
+        from core.research.search_sources import SearchSources
+        from core.research.extractor import FactExtractor
+        from core.research.writer import AnswerWriter
+        self.classifier = QueryClassifier(ai_client)
+        self.sources = SearchSources(db_path)
+        self.extractor = FactExtractor(ai_client)
+        self.writer = AnswerWriter(ai_client)
+
+    def _gather(self, query: str, limit: int) -> List[Dict]:
+        return self.sources.gather(query, include_live=self.include_live,
+                                   limit_per_source=limit)
+
+    def _deep_crawl(self, query: str, candidates: List[Dict],
+                    top_n: int = 5, crawl_workers: int = 2) -> List[Dict]:
+        """Render top candidates and extract dense facts (worker-parallel)."""
+        # Only crawl URLs we don't already have deep content for.
+        to_crawl = [c for c in candidates if not c.get("content")]
+        to_crawl = to_crawl[:top_n]
+        if not to_crawl:
+            return candidates
+
+        from core.workers import get_pool
+        from core.crawlers.browser_use_agent import BrowserUseAgent
+        agent = BrowserUseAgent()
+        pool = get_pool(max_workers=crawl_workers)
+
+        def _crawl_one(cand: Dict) -> Dict:
+            url = cand.get("url", "")
+            if not url:
+                cand["content"] = cand.get("snippet", "")
+                return cand
+            result = None
+            try:
+                import asyncio
+                result = asyncio.run(agent.crawl(url))
+            except Exception as e:
+                result = {"success": False, "error": str(e)}
+            if result and result.get("success"):
+                raw = result.get("markdown") or result.get("text") or ""
+                cand["content"] = raw
+                cand["rendered"] = result.get("rendered", False)
+                cand["title"] = cand.get("title") or result.get("title", "")
+            else:
+                cand["content"] = cand.get("snippet", "")
+                cand["crawl_error"] = (result or {}).get("error", "unavailable")
+            return cand
+
+        enriched = pool.map(_crawl_one, to_crawl)
+        # Merge enriched back by url
+        enriched_by_url = {}
+        for e in enriched:
+            if e.get("ok") and isinstance(e.get("value"), dict):
+                v = e["value"]
+                enriched_by_url[v.get("url")] = v
+
+        merged = []
+        for c in candidates:
+            if c.get("url") in enriched_by_url:
+                merged.append(enriched_by_url[c["url"]])
+            else:
+                merged.append(c)
+
+        # Extract dense facts per candidate
+        for c in merged:
+            content = c.get("content") or c.get("snippet") or ""
+            if content:
+                facts = self.extractor.extract(query, content)
+                c["facts"] = facts
+                c["content"] = "\n".join(facts) if facts else content[:3000]
+        return merged
+
+    def _rerank(self, query: str, docs: List[Dict], top_k: int) -> List[Dict]:
+        from core.research.rerank import rank
+        return rank(query, docs, top_k=top_k)
+
+    def research(self, query: str, mode: str = "balanced",
+                 top_sources: int = 6, max_candidates: int = 40,
+                 stream: bool = False) -> Dict:
+        t0 = time.time()
+        classification = self.classifier.classify(query)
+        standalone = classification.get("standalone") or query
+
+        if classification.get("skip_search"):
+            answer, sources = self.writer.write(
+                standalone, [], mode=mode, stream=stream)
+            return {"query": query, "standalone": standalone,
+                    "classification": classification, "answer": answer,
+                    "sources": sources, "elapsed_ms": round((time.time()-t0)*1000)}
+
+        # 1. gather
+        candidates = self._gather(standalone, max_candidates)
+        # 2. deep-crawl + extract facts
+        enriched = self._deep_crawl(standalone, candidates)
+        # 3. rerank
+        ranked = self._rerank(standalone, enriched, top_sources)
+        # 4. write cited answer
+        answer, sources = self.writer.write(standalone, ranked, mode=mode, stream=stream)
+
+        # Release any aiohttp session created by AI/network calls on this run.
+        if self.ai_client is not None:
+            try:
+                import asyncio
+                asyncio.run(self.ai_client.close())
+            except Exception:
+                pass
+
+        return {
+            "query": query,
+            "standalone": standalone,
+            "classification": classification,
+            "answer": answer,
+            "sources": sources,
+            "candidate_count": len(candidates),
+            "elapsed_ms": round((time.time() - t0) * 1000),
+        }

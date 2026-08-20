@@ -56,3 +56,33 @@ keep the product fully functional if the library is absent.
 ## Desktop client (optional)
 `VireonIntel.sln` builds `VireonIntel.Models.dll`, `VireonIntel.Services.dll`, and
 `VireonIntel.Desktop.exe` (WPF) on Windows with the .NET 8 SDK via `build_win.bat`.
+
+## Deep-research engine (Perplexity-for-the-onion-web)
+
+Merges techniques from scira, Perplexica, browser-use, and cua into a single
+core pipeline (no separate tools/services):
+
+```
+query -> classifier (dark-web / forum / general + standalone follow-up)
+      -> search_sources gather (offline FTS + seed dir + Ahmia + multi-engine)
+      -> deep-crawl top candidates (browser-use rendered agent / crawl4ai),
+         worker-parallel (cua-style isolated WorkerPool)
+      -> dense fact extraction (Perplexica "extracted_facts" prompt)
+      -> embedding re-ranking by cosine relevance (Perplexica RAG)
+      -> writer synthesizes a cited answer with inline [n] citations
+```
+
+Modules:
+| Module | Ported technique |
+|---|---|
+| `core/research/classifier.py` | Perplexica query classification |
+| `core/research/search_sources.py` | Perplexica metasearch + scira multi-client dedup |
+| `core/research/extractor.py` | Perplexica scrapeURL "extracted_facts" |
+| `core/research/rerank.py` | Perplexica embedding re-ranking (offline n-gram vectors) |
+| `core/research/writer.py` | Perplexica writer with [n] citations + streaming |
+| `core/research/engine.py` | orchestrates the full pipeline |
+| `core/crawlers/browser_use_agent.py` | browser-use action loop (DOM serialize -> act -> observe) |
+| `core/workers.py` | cua-style isolated worker pool |
+
+API: `POST /api/research` (full result), `POST /api/research/stream` (SSE),
+`GET /api/research/engines`. UI: **Deep Research** section.
