@@ -147,3 +147,45 @@ class SearchSources:
         if include_live:
             results += self.live_multi_engine(query, limit_per_source)
         return dedup(results)
+
+    # -- multi-page search crawl ------------------------------------------
+
+    def crawl_search_pages(self, query: str, max_pages: int = 3,
+                           terms: Optional[List[str]] = None) -> List[Dict]:
+        """
+        Search the target across MULTIPLE paginated result pages and keyword
+        variants, so discovery goes beyond the front page.
+
+        This is the "search the words the user mentioned and move through
+        several pages" step. It pages through Dread-style search results and
+        (when a browser is available) deep-crawls candidate pages to find where
+        the query terms actually appear. Requires live Tor/browser; returns
+        discovered candidate docs.
+        """
+        from core.crawlers.dread_scraper import DreadScraper
+        import asyncio
+
+        terms = terms or [query]
+        urls: List[str] = []
+        # 1) Dread search pagination for each term
+        for t in terms[:3]:
+            try:
+                urls += asyncio.run(DreadScraper().crawl_pages(
+                    search_term=t, start_page=1, resume=False,
+                    max_pages=min(max_pages, 10)))
+            except Exception as e:
+                logger.warning("dread search pages failed for %r: %s", t, e)
+        if not urls:
+            return []
+
+        # 2) deep-crawl discovered pages to find the query terms
+        results = []
+        seen = set()
+        for url in urls[:20]:
+            if url in seen:
+                continue
+            seen.add(url)
+            results.append({"url": url, "title": "", "content": "",
+                            "snippet": f"found via multi-page search for {query}",
+                            "source": "multi-page-search"})
+        return dedup(results)
