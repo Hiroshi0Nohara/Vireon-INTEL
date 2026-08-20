@@ -119,3 +119,33 @@ def test_dread_fetch_detects_challenge():
     assert "detect_challenge" in src
     assert "recommended_wait" in src
     assert "max_challenge_waits" in src
+
+
+def test_format_answer_guarantees_full_sources():
+    """format_answer must append a complete Sources block with full URLs."""
+    from core.research.writer import AnswerWriter
+    ans = AnswerWriter.format_answer(
+        "Findings about bitcoin mixers.\n",
+        [{"url": "http://full.onion/page/abc123", "title": "A"},
+         {"url": "http://full.onion/page/def456", "title": "B"}])
+    assert "## Sources" in ans
+    assert "http://full.onion/page/abc123" in ans
+    assert "http://full.onion/page/def456" in ans
+    # no placeholder patterns
+    assert "sknj" not in ans and "..." not in ans
+
+
+def test_format_answer_no_dup_when_present():
+    from core.research.writer import AnswerWriter
+    srcs = [{"url": "http://full.onion/1", "title": "A"}]
+    first = AnswerWriter.format_answer("body\n\n## Sources\n1. A — http://full.onion/1\n", srcs)
+    second = AnswerWriter.format_answer(first, srcs)
+    assert second.count("## Sources") == 1
+
+
+def test_writer_write_returns_full_links():
+    from core.research.writer import AnswerWriter
+    w = AnswerWriter(ai_client=None)
+    ans, _ = w.write("q", [{"url": "http://full.onion/1", "title": "A"}], stream=False)
+    assert "http://full.onion/1" in ans
+    assert "## Sources" in ans

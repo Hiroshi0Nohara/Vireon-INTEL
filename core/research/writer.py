@@ -53,6 +53,29 @@ class AnswerWriter:
             blocks.append(f"[{i}] Title: {title}\nURL: {s.get('url')}\n{content}")
         return "\n\n".join(blocks)
 
+    @staticmethod
+    def format_answer(answer: str, sources: List[Dict]) -> str:
+        """Guarantee the final answer ends with a complete, deduplicated
+        '## Sources' block containing every source's FULL url (never truncated,
+        never placeholder). Idempotent: if the LLM already emitted a Sources
+        block, we still append ours to guarantee completeness."""
+        if not sources:
+            return answer
+        block = "\n\n## Sources\n"
+        seen = set()
+        for i, s in enumerate(sources, start=1):
+            url = (s.get("url") or "").strip()
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            title = (s.get("title") or "").strip() or url
+            block += f"{i}. {title} — {url}\n"
+        block = block.rstrip("\n")
+        # Avoid duplicating if the answer already contains an identical Sources block.
+        if block in answer:
+            return answer
+        return answer.rstrip() + block
+
     def write(self, question: str, sources: List[Dict], mode: str = "balanced",
               stream: bool = False) -> object:
         """Return (answer, sources). If stream=True, returns (iterator, sources)."""
@@ -66,7 +89,7 @@ class AnswerWriter:
                        "research-report-style answer (2000+ words if the context allows).")
 
         if self.ai_client is None:
-            fallback = self._fallback_answer(question, sources)
+            fallback = self.format_answer(self._fallback_answer(question, sources), sources)
             return (iter([fallback]) if stream else fallback, sources)
 
         try:
@@ -77,10 +100,10 @@ class AnswerWriter:
             answer = asyncio.run(self.ai_client.make_api_request(
                 config=cfg, model=cfg["model_name"],
                 messages=[{"role": "user", "content": prompt}]))
-            return answer, sources
+            return self.format_answer(answer, sources), sources
         except Exception as e:
             logger.warning("writer LLM failed, using fallback: %s", e)
-            fallback = self._fallback_answer(question, sources)
+            fallback = self.format_answer(self._fallback_answer(question, sources), sources)
             return (iter([fallback]) if stream else fallback, sources)
 
     def _stream(self, prompt: str, cfg: Dict) -> Iterator[str]:
