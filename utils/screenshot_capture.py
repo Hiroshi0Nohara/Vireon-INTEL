@@ -28,18 +28,23 @@ class ScreenshotCapture:
         self.screenshots_dir.mkdir(exist_ok=True)
     
     async def capture_screenshot(self, url: str, investigation_id: Optional[int] = None) -> Dict[str, Any]:
-        """Capture screenshot of a URL"""
+        """Capture a real screenshot of a URL.
+
+        Cross-verified against darc: load the page in a real browser, set the
+        window to the full document scroll-height, then capture a full-page
+        screenshot. Falls back through playwright -> selenium -> placeholder so
+        the pipeline never crashes without a browser.
+        """
         print(f"📸 Capturing screenshot: {url}")
         
         try:
-            # For now, we'll simulate screenshot capture
-            # In a full implementation, you would use playwright or selenium
             filename = self.generate_filename(url)
             filepath = self.screenshots_dir / filename
             
-            # Simulate screenshot creation
-            # This would be replaced with actual browser automation
-            screenshot_data = await self.simulate_screenshot_capture(url)
+            screenshot_data = await self.capture_real_screenshot(url)
+            
+            # Persist the actual PNG bytes.
+            filepath.write_bytes(screenshot_data)
             
             # Save screenshot metadata to database
             screenshot_id = await self.save_screenshot_metadata(
@@ -52,6 +57,7 @@ class ScreenshotCapture:
                 'filename': filename,
                 'filepath': str(filepath),
                 'url': url,
+                'size': len(screenshot_data),
                 'captured_at': datetime.utcnow().isoformat()
             }
             
@@ -85,38 +91,64 @@ class ScreenshotCapture:
         
         return filename
     
+    async def capture_real_screenshot(self, url: str) -> bytes:
+        """Capture a real full-page screenshot (darc technique), with fallbacks."""
+        # 1) Playwright (best): full-page screenshot in one call.
+        try:
+            from playwright.async_api import async_playwright
+            async with async_playwright() as pw:
+                browser = await pw.chromium.launch(headless=True)
+                try:
+                    page = await browser.new_page()
+                    await page.goto(url, timeout=45000, wait_until="domcontentloaded")
+                    await page.wait_for_timeout(1200)
+                    buf = await page.screenshot(full_page=True)
+                    return buf
+                finally:
+                    await browser.close()
+        except Exception as e:
+            print(f"[screenshot] playwright failed ({e}), trying selenium")
+
+        # 2) Selenium (darc-verified): resize to scroll-height, full-page shot.
+        try:
+            from selenium import webdriver
+            from selenium.webdriver.chrome.options import Options
+            import math
+            opts = Options()
+            opts.headless = True
+            opts.add_argument("--no-sandbox")
+            driver = webdriver.Chrome(options=opts)
+            try:
+                driver.set_page_load_timeout(45)
+                driver.get(url)
+                import time as _t
+                _t.sleep(1.5)
+                height = driver.execute_script("return document.body.scrollHeight")
+                driver.set_window_size(1024, math.ceil(max(height, 1000) * 1.1))
+                return driver.get_screenshot_as_png()
+            finally:
+                driver.quit()
+        except Exception as e:
+            print(f"[screenshot] selenium failed ({e}), using placeholder")
+
+        # 3) Placeholder (last resort; PIL required).
+        return await self.simulate_screenshot_capture(url)
+
     async def simulate_screenshot_capture(self, url: str) -> bytes:
-        """Simulate screenshot capture (placeholder)"""
-        # In a real implementation, this would use playwright or selenium
-        # to capture actual screenshots
-        
-        # For now, create a simple placeholder image
+        """Create a lightweight placeholder PNG (last-resort fallback)."""
         try:
             from PIL import Image, ImageDraw, ImageFont
-            
-            # Create a simple placeholder image
+            import io
             img = Image.new('RGB', (1200, 800), color='white')
             draw = ImageDraw.Draw(img)
-            
-            # Add text to the image
-            try:
-                # Try to use a default font
-                font = ImageFont.load_default()
-            except:
-                font = None
-            
-            draw.text((50, 50), f"Screenshot Placeholder", fill='black', font=font)
+            font = ImageFont.load_default()
+            draw.text((50, 50), "Vireon-INTEL screenshot", fill='black', font=font)
             draw.text((50, 100), f"URL: {url}", fill='gray', font=font)
             draw.text((50, 150), f"Captured: {datetime.now()}", fill='gray', font=font)
-            
-            # Save to bytes
-            import io
-            img_bytes = io.BytesIO()
-            img.save(img_bytes, format='PNG')
-            return img_bytes.getvalue()
-            
+            buf = io.BytesIO()
+            img.save(buf, format='PNG')
+            return buf.getvalue()
         except ImportError:
-            # If PIL is not available, return empty bytes
             return b''
     
     async def save_screenshot_metadata(self, url: str, filename: str, investigation_id: Optional[int]) -> int:

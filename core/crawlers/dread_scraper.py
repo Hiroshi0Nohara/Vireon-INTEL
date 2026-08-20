@@ -58,6 +58,10 @@ class DreadScraper:
         self.max_sleep = max_sleep
         self.max_pages = max_pages
         self._sleep = time.sleep  # injectable for tests
+        # Cross-verified adaptive pacing (midnight_sea budget + dread random).
+        from core.crawlers.pacing import AdaptivePacer
+        self._pacer = AdaptivePacer(min_delay=min_sleep, max_delay=max_sleep,
+                                    max_connections=5)
 
     # -- URL builders (verified patterns) ----------------------------------
 
@@ -126,7 +130,10 @@ class DreadScraper:
     # -- anti-rate-limit pacing (verified technique) ------------------------
 
     def _pause_between_pages(self):
-        self._sleep(random.uniform(self.min_sleep, self.max_sleep))
+        # Use the adaptive pacer delay (midnight_sea budget semantics) instead of
+        # a fixed uniform sleep, so request timing is not machine-gun regular.
+        delay = self._pacer.next_delay()
+        self._sleep(delay)
 
     def _maybe_long_break(self, page_counter: int):
         # Break every ~5-12 pages (working repo behaviour).

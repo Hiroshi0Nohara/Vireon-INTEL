@@ -112,3 +112,15 @@ match the Python implementation.
 synthesized answer into the FTS documents (source `deep-research`), so deep-
 research results are searchable via `/api/local/search`. Endpoints:
 `GET /api/research/history`, `GET/DELETE /api/research/history/<id>`.
+
+## Cross-verified ingest-layer techniques (OnionIngestor / darc / midnight_sea)
+
+- **Screenshots (darc):** `utils/screenshot_capture.capture_screenshot` loads the
+  page in a real browser, sizes the window to the full document scroll-height,
+  and captures a full-page PNG. Transport: playwright -> selenium -> placeholder.
+- **Anti-bot pacing (midnight_sea):** `core/crawlers/pacing.py` is a token-bucket
+  budget with a randomized delay window and a connection budget. Used by
+  `base_crawler.rate_limit` and the Dread scraper so traffic is not regular.
+- **Onion validation (OnionIngestor):** our seed regex `[a-z2-7]{16,56}\.onion`
+  matches OnionIngestor's validated pattern.
+- **Fixture tests:** `tests/test_cross_verify_ingestion.py` locks these in.

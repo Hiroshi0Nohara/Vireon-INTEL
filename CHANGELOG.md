@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.3 — Cross-verification pass (OnionIngestor / darc / midnight_sea)
+
+### Real gaps found and fixed
+1. **Real screenshots (darc).** `utils/screenshot_capture.py` only produced a
+   placeholder image. Ported darc's verified technique: load page in a real
+   browser, resize to full document scroll-height, capture full-page PNG.
+   Now tries **playwright → selenium → placeholder** so it never crashes without
+   a browser, and persists the actual PNG bytes.
+2. **Adaptive anti-bot pacing (midnight_sea).** `core/crawlers/pacing.py` ports
+   midnight_sea's token-bucket Budget: randomized delay within an adaptive
+   window + connection budget, so request cadence is not machine-gun regular.
+   Wired into `base_crawler.rate_limit` and the Dread scraper (replacing fixed
+   uniform sleeps).
+3. **OnionIngestor validation** cross-verified: our seed `.onion` regex
+   `[a-z2-7]{16,56}\.onion` matches OnionIngestor's validated pattern.
+
+### Fixture-based cross-verification tests added
+`tests/test_cross_verify_ingestion.py` (9 tests): onion validation regex,
+screenshot real-capture path + PNG persistence + sanitized filename, adaptive
+pacer window/budget, and that Dread + base_crawler use the pacer.
+
+# Changelog
+
 ## 1.0.3 — Cross-verification pass against the 20+ mixed repos
 
 ### Real bugs found and fixed via cross-verification
