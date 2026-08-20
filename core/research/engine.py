@@ -208,6 +208,21 @@ class DeepResearch:
             logger.debug("evidence/citation/graph step skipped: %s", e)
             citation_check = {"supported": True, "reason": "evidence store unavailable"}
 
+        # 5b. Corroboration & source-lineage (Blueprint §32/60/135): count
+        #     genuinely independent sources and surface copy/quote relationships.
+        corroboration = {}
+        source_lineage = []
+        try:
+            from core.research.corroboration import SourceLineage
+            sl = SourceLineage()
+            lineage = sl._lineage(selected)
+            source_lineage = [{"url": s.get("url"), "rel": s.get("lineage", {}).get("rel"),
+                               "similarity": s.get("lineage", {}).get("similarity")}
+                              for s in lineage]
+            corroboration = sl.corroboration(standalone, selected)
+        except Exception as e:
+            logger.debug("corroboration step skipped: %s", e)
+
         # Release any aiohttp session created by AI/network calls on this run.
         if self.ai_client is not None:
             try:
@@ -235,6 +250,8 @@ class DeepResearch:
             "citation_validation": citation_check,
             "entity_ids": list(dict.fromkeys(entity_ids))[:50],
             "graph": graph_summary,
+            "corroboration": corroboration,
+            "source_lineage": source_lineage,
             "elapsed_ms": round((time.time() - t0) * 1000),
         }
         # Persist history (and index for searchability) when requested.

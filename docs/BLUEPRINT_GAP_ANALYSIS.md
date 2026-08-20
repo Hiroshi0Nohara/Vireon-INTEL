@@ -80,5 +80,11 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
   (semantic selection vs query vector, strict threshold, guaranteed token target
   `<= limit - 150` per §47).
 
+## Progress (batch 7)
+- ✅ **Corroboration / source-lineage** (#7, §32/60/135): `core/research/corroboration.py`
+  (copy/quote lineage, independent-representative counting, corroboration strength,
+  source dependency graph), wired into research (corroboration + source_lineage in results).
+
 ## Next implementation batch
-- #7 Corroboration / source-lineage (§32/60/135) surfaced together in research output.
+- Live Tor field test on a real Tor+browser host.
+- CD artifacts to a GitHub Release.
