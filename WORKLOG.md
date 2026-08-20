@@ -21,6 +21,10 @@ Running log of what has been done and what is pending. Updated continuously.
 - [x] New tests: `tests/test_live_field.py` (5) — total 86 passing.
 
 ## Still pending
+- [x] Multi-page search crawl added to SearchSources (pages through Dread-style results + deep-crawl).
+- [x] `format_answer` guarantees a complete full-link `## Sources` block (idempotent, no placeholders).
+- [x] Comprehensive `/api/system/health` readiness endpoint.
+- [x] `build_dist.py` now ships `live_field_test.py` + `native/install_browsers.sh/.bat` in the CD.
 - [ ] Live Tor field test on a Tor+browser machine (CANNOT be done in this sandbox).
 - [ ] Attach built CD artifacts to a GitHub Release.
 - [ ] Blueprint-driven work (blueprint file not received in sandbox).

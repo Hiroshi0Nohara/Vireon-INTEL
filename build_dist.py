@@ -38,6 +38,7 @@ INCLUDE_FILES = [
     "VireonIntel.sln", "VireonIntel.Models.csproj", "VireonIntel.Services.csproj",
     "VireonIntel.Desktop.csproj", "LICENSE", "README.md", "ARCHITECTURE.md",
     "DEPLOYMENT.md", "CHANGELOG.md", "SECURITY.md", "verify_install.py",
+    "live_field_test.py",
     ".gitignore", "push_to_github.sh",
 ]
 
