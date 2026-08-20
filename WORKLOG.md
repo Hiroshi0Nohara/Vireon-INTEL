@@ -31,6 +31,8 @@ Running log of what has been done and what is pending. Updated continuously.
 - [x] Deep Research answer renders as markdown with clickable `[n]` citations linking to source cards.
 - [x] CLI `--research` deep-research mode with full-link sources.
 - [ ] Attach built CD artifacts to a GitHub Release.
+- [x] Recent Research panel in Deep Research UI (view past research + full-link sources).
+- [x] Deep-crawled content persists back into FTS index (compounding).
 - [ ] Blueprint-driven work (blueprint file not received in sandbox).
 
 ## Pending / planned

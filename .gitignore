@@ -246,3 +246,4 @@ native/*.dll
 native/*.dylib
 bin/
 obj/
+data/dread_checkpoints/
