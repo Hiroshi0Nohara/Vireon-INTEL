@@ -19,8 +19,7 @@ class AiAnalyzer:
         # AI Configuration
         self.provider = config.get('provider', 'openrouter')
         self.base_url = config.get('base_url', 'https://openrouter.ai/api/v1')
-        self.api_key = config.get('api_key', os.getenv('OPENROUTER_API_KEY', 
-                                 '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'))
+        self.api_key = config.get('api_key', os.getenv('OPENROUTER_API_KEY', ''))
         self.model = config.get('model', 'deepseek/deepseek-r1-0528:free')
         self.max_tokens = config.get('max_tokens', 4000)
         self.temperature = config.get('temperature', 0.7)

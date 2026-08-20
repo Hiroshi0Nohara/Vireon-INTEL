@@ -1,0 +1,7 @@
+# Optional crawl4ai integration (AI-friendly JS-rendering crawler).
+# In-process:  pip install -r requirements_crawl4ai.txt
+# Or run a Docker node and set CRAWL4AI_SERVER_URL (recommended on low-spec):
+#   docker run -p 11235:11235 unclecode/crawl4ai
+#   export CRAWL4AI_SERVER_URL=http://127.0.0.1:11235
+crawl4ai>=0.4.0
+playwright

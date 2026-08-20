@@ -1,0 +1,49 @@
+# Changelog
+
+## 1.0.2 — Turnkey sellable release
+
+### Native acceleration (real DLL/SO)
+- `native/vireon_native.c` → `vireon_native.so`/`.dll`/`.dylib`: fast base32
+  encode/decode, v3 host validation, FNV-1a 64 content hashing. Loaded by the
+  core via `core/native.py` (ctypes) with pure-Python fallback.
+- `native/build_native.sh` (Linux/macOS) and `native/build_native.bat` (Windows).
+
+### Deep hidden-service telemetry
+- `core/tor/hs_probe.py` + `POST /api/hs/probe`: native v3 address validation →
+  descriptor fetch/parse → live HTTP probe over Tor; degrades gracefully.
+
+### crawl4ai integration
+- `core/crawlers/crawl4ai_adapter.py`: unified crawler engine (in-process or
+  Docker node via `CRAWL4AI_SERVER_URL`), `POST /api/crawl/crawl4ai`.
+
+### Turnkey distribution (CD copy)
+- `build_dist.py` assembles `dist/vireon-intel-1.0.2/` + `-cd.zip` + `MANIFEST.json`
+  + `SHA256SUMS`, with a pre-provisioned (341-seed) database.
+- Auto-provisioning on startup if the onion directory is empty.
+- `verify_install.py` post-install verification (15 checks).
+
+### Configuration & schemas
+- `config.json` (structured defaults, loaded by the app; env vars override).
+- `api/openapi.json` (full REST API spec), `schemas/investigation_export.schema.json`,
+  `schemas/ioc.schema.json`.
+
+### Desktop client (buildable on Windows)
+- `VireonIntel.sln` + `VireonIntel.Models/Services/Desktop.csproj` → real
+  `VireonIntel.Models.dll`, `VireonIntel.Services.dll`, `VireonIntel.Desktop.exe`.
+
+### Sellable modules (all verified)
+- Offline FTS5 search index, seed `.onion` discovery, IOC extraction, continuous
+  monitoring, per-seat licensing, PDF/CSV report export, masked AI config +
+  Google/custom provider support + `/api/ai/test`.
+
+### Security & stability
+- Removed leaked hard-coded OpenRouter key (6 files). Keys masked on read.
+- Database self-initializes on startup; `/api/investigate` runs on a background
+  thread; fixed `AhmiaSearch.get_session()`, `MultiEngineSearch(max_results=)`,
+  and aiohttp session leaks.
+
+## 1.0.1
+Desktop shell + Flask web app derived from Robin. (Baseline reset.)
+
+## 1.0.0
+Initial project state (Robin base + 20+ dark-web scraper projects).

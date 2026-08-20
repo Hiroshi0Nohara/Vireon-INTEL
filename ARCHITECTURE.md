@@ -1,0 +1,58 @@
+# Vireon-INTEL — Architecture
+
+## Data flow
+
+```
+[seed list / Ahmia / multi-engine]  --discover-->  onion_sites
+        |                                            |
+        v                                            v
+[crawler engines: torbot|onion|forum|enhanced|crawl4ai]  -> crawl_results
+        |
+        +---> documents  --(FTS5 trigger)-->  docs_fts   (offline search)
+        +---> crawl_results  --(report)-->  HTML / PDF / CSV
+        +---> monitor_keywords  --(scan)-->  alerts
+        +---> ioc_extractor  -->  report IOC sections / /api/analyze/iocs
+```
+
+## Module map
+
+| Module | Responsibility | Interface |
+|---|---|---|
+| `core/tor_manager.py` | Tor SOCKS proxy + identity rotation | `is_connected()`, `new_identity()` |
+| `core/tor/v3_address.py` | Native v3 address derivation + descriptor parse | `onion_address`, `parse_descriptor` |
+| `core/tor/hs_probe.py` | Hidden-service telemetry probe | `probe(address)` |
+| `native/vireon_native.c` | Native acceleration (base32, FNV-1a, v3 host) | `core/native.py` ctypes bridge |
+| `core/search/ahmia_search.py` | Ahmia .onion search | `search(query, max_results)` |
+| `core/search/multi_engine_search.py` | OnionSearch-style multi-engine | `search(query, engines, max_results)` |
+| `core/crawlers/*.py` | Unified crawler engines (incl. crawl4ai) | `crawl(url)`, `batch_crawl(urls, n)` |
+| `core/search/local_index.py` | Offline FTS5 index | `index_document`, `search`, `import_directory` |
+| `core/data/seed_loader.py` | Seed .onion discovery | `load_bundled_seedlist`, `list_sites` |
+| `core/analyzers/ioc_extractor.py` | IOC extraction | `extract(text)`, `counts` |
+| `core/monitor.py` | Keyword monitoring + scheduler | `run_cycle`, `add_keyword`, `list_alerts` |
+| `core/licensing.py` | Per-seat licensing | `generate_key`, `validate_key`, `activate` |
+| `core/ai_client.py` | Multi-provider AI | `refine_query`, `generate_summary`, `test_connection` |
+| `utils/report_generator.py` | HTML/PDF/CSV reports | `generate_investigation_report`, `generate_pdf_report` |
+| `utils/database.py` | SQLite schema + queries | `init_db_sync`, `get_db` |
+| `app.py` | Flask app factory + API routes | `create_app()` |
+
+## Native acceleration
+`native/vireon_native.c` compiles to `vireon_native.so`/`.dll`/`.dylib`. The
+Python core loads it via `core/native.py` (ctypes) for fast base32 encode/decode,
+v3 host charset validation, and FNV-1a 64 content hashing. Pure-Python fallbacks
+keep the product fully functional if the library is absent.
+
+## Concurrency model
+- Flask serves requests (gthread worker).
+- Each investigation runs on a background daemon thread with its own event loop.
+- Monitoring runs on a daemon scheduler thread.
+- Crawlers use `asyncio.gather` / `ThreadPoolExecutor`.
+
+## Data model (SQLite)
+`investigations`, `crawl_results`, `ai_configs`, `keyword_alerts`, `forum_posts`,
+`link_verifications`, `email_extractions`, `screenshots`, `onion_sites`,
+`documents` + `docs_fts` (FTS5), `analysis_results`, `monitor_keywords`,
+`alerts`, `license_info`. All created idempotently by `init_db_sync()` on boot.
+
+## Desktop client (optional)
+`VireonIntel.sln` builds `VireonIntel.Models.dll`, `VireonIntel.Services.dll`, and
+`VireonIntel.Desktop.exe` (WPF) on Windows with the .NET 8 SDK via `build_win.bat`.

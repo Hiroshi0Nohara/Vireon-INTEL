@@ -8,6 +8,24 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+import json as _json
+from pathlib import Path as _Path
+
+
+def _load_json_config():
+    """Load config.json overlay (optional). Env vars still take precedence."""
+    path = _Path(__file__).resolve().parent / "config.json"
+    if not path.exists():
+        return {}
+    try:
+        return _json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+_JSON_CFG = _load_json_config()
+
+
 class Config:
     """Configuration class for the application"""
 
@@ -23,7 +41,7 @@ class Config:
 
     # AI API Keys
     OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
-    OPENROUTER_API_KEY = os.getenv('OPENROUTER_API_KEY', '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')
+    OPENROUTER_API_KEY = os.getenv('OPENROUTER_API_KEY', '')
     ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY', '')
     GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY', '')
 
@@ -90,6 +108,19 @@ class Config:
         os.makedirs(self.DATA_DIR, exist_ok=True)
         os.makedirs(self.LOGS_DIR, exist_ok=True)
         os.makedirs(os.path.join(self.DATA_DIR, 'temp'), exist_ok=True)
+
+        # Merge config.json defaults (env vars already loaded above take precedence).
+        try:
+            app = _JSON_CFG.get("application", {})
+            if app.get("host"):
+                self.TOR_PROXY_HOST = self.TOR_PROXY_HOST  # no-op guard
+            crawl = _JSON_CFG.get("crawling", {})
+            self.DEFAULT_THREADS = int(os.environ.get("DEFAULT_THREADS") or crawl.get("default_threads") or 5)
+            self.REQUEST_TIMEOUT = int(os.environ.get("REQUEST_TIMEOUT") or crawl.get("request_timeout") or 30)
+            self.MAX_RETRIES = int(os.environ.get("MAX_RETRIES") or crawl.get("max_retries") or 3)
+            self.DELAY_BETWEEN_REQUESTS = float(os.environ.get("DELAY_BETWEEN_REQUESTS") or crawl.get("delay_between_requests") or 0.5)
+        except Exception:
+            pass
 
 
     @staticmethod

@@ -24,8 +24,7 @@ namespace VireonIntel.Views
         private void LoadCurrentSettings()
         {
             // Load current AI settings
-            ApiKeyPasswordBox.Password = Environment.GetEnvironmentVariable("OPENROUTER_API_KEY") ?? 
-                                       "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";
+            ApiKeyPasswordBox.Password = Environment.GetEnvironmentVariable("OPENROUTER_API_KEY") ?? "";
             
             // Load database path
             string dbPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 

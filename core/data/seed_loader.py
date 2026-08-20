@@ -1,0 +1,116 @@
+"""
+Seed .onion discovery loader. Parses the bundled seed list into onion_sites.
+"""
+
+import re
+import sqlite3
+import logging
+from pathlib import Path
+from typing import List, Dict, Any, Optional
+from urllib.parse import urlparse
+
+from config import Config
+
+logger = logging.getLogger(__name__)
+
+_ONION_URL_RE = re.compile(r"https?://[a-z2-7]{16,56}\.onion(?:[/?#][^\s\"']*)?",
+                           re.IGNORECASE)
+
+
+def extract_onion_urls(text: str) -> List[str]:
+    return sorted({m.rstrip(".,;:)]}>").lower() for m in _ONION_URL_RE.findall(text)})
+
+
+def parse_seed_file(path: str) -> List[Dict[str, str]]:
+    entries = []
+    seen = set()
+    category = "uncategorized"
+    path = Path(path)
+    if not path.is_file():
+        return entries
+    for raw in path.read_text(errors="replace").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#") or line.startswith("##"):
+            h = line.lstrip("#").strip().strip("*")
+            if h:
+                category = h.lower().replace(" ", "_")
+            continue
+        for url in _ONION_URL_RE.findall(line):
+            url = url.rstrip(".,;:)]}>").lower()
+            if url in seen:
+                continue
+            seen.add(url)
+            name = ""
+            before = line.split(url)[0]
+            m = re.search(r"([A-Za-z0-9][A-Za-z0-9 _\-.&']+)", before)
+            if m:
+                name = m.group(1).strip().strip(":#-|").strip()
+            entries.append({"url": url, "name": name, "category": category})
+    return entries
+
+
+def normalize_onion_url(url: str) -> str:
+    url = url.strip().lower()
+    if not url:
+        return ""
+    parsed = urlparse(url if "://" in url else f"http://{url}")
+    if not parsed.hostname or not parsed.hostname.endswith(".onion"):
+        return ""
+    scheme = parsed.scheme or "http"
+    port = f":{parsed.port}" if parsed.port else ""
+    return f"{scheme}://{parsed.hostname}{port}{parsed.path or '/'}"
+
+
+class SeedLoader:
+    def __init__(self, db_path: Optional[str] = None):
+        self.config = Config()
+        self.db_path = db_path or self.config.DATABASE_PATH
+        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+
+    def load_file(self, path, source="seedlist"):
+        return self.add_entries(parse_seed_file(path), source=source)
+
+    def load_bundled_seedlist(self):
+        repo = Path(__file__).resolve().parent.parent.parent
+        return self.load_file(str(repo / "attached_assets" / "onion web sites links.txt"),
+                              source="bundled-seedlist")
+
+    def add_entries(self, entries, source="manual"):
+        added = skipped = 0
+        with sqlite3.connect(self.db_path) as db:
+            for e in entries:
+                url = normalize_onion_url(e.get("url",""))
+                if not url:
+                    continue
+                try:
+                    db.execute(
+                        """INSERT INTO onion_sites (url,name,category,source,status,added_at)
+                           VALUES (?,?,?,?,'seed',CURRENT_TIMESTAMP) ON CONFLICT(url) DO NOTHING""",
+                        (url, e.get("name",""), e.get("category","uncategorized"), source))
+                    added += 1
+                except sqlite3.Error:
+                    skipped += 1
+            db.commit()
+        return {"added": added, "skipped": skipped}
+
+    def list_sites(self, category=None, limit=1000):
+        q = "SELECT id,url,name,category,source,status,added_at FROM onion_sites"
+        params = ()
+        if category:
+            q += " WHERE category=?"
+            params = (category,)
+        q += " ORDER BY added_at DESC LIMIT ?"
+        with sqlite3.connect(self.db_path) as db:
+            db.row_factory = sqlite3.Row
+            return [dict(r) for r in db.execute(q, params + (limit,)).fetchall()]
+
+    def categories(self):
+        with sqlite3.connect(self.db_path) as db:
+            return [r[0] for r in db.execute(
+                "SELECT DISTINCT category FROM onion_sites ORDER BY category").fetchall()]
+
+    def count(self):
+        with sqlite3.connect(self.db_path) as db:
+            return db.execute("SELECT COUNT(*) FROM onion_sites").fetchone()[0]

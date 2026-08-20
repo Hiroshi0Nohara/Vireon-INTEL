@@ -5,6 +5,8 @@ Flask application factory and routes for Vireon-INTEL web interface
 import os
 import json
 import asyncio
+import threading
+import inspect
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, send_from_directory
 
@@ -19,12 +21,13 @@ from core.crawlers.torbot_crawler import TorBotCrawler
 from core.crawlers.onion_crawler import OnionCrawler
 from core.crawlers.forum_scraper import ForumScraper
 from core.crawlers.enhanced_crawler import EnhancedCrawler
+from core.crawlers.crawl4ai_adapter import Crawl4AIAdapter
 from core.scrapers.universal_scraper import UniversalScraper
 from core.analyzers.metadata_extractor import MetadataExtractor
 from core.analyzers.email_extractor import EmailExtractor
 from core.analyzers.link_verifier import LinkVerifier
 from core.analyzers.advanced_analyzers import ComprehensiveAnalyzer
-from utils.database import get_db
+from utils.database import get_db, init_db_sync
 from utils.report_generator import ReportGenerator
 from utils.screenshot_capture import ScreenshotCapture
 from core.activity_logger import get_activity_logger
@@ -37,6 +40,20 @@ def create_app():
     
     app.config.from_object(Config)
     
+    # Bootstrap the local database schema (idempotent) so the app is fully
+    # self-contained under flask run / gunicorn / waitress / uwsgi.
+    init_db_sync()
+
+    # Auto-provision on first run: if the onion directory is empty, load the
+    # bundled seed list so /api/directory is populated out-of-the-box.
+    try:
+        from core.data.seed_loader import SeedLoader
+        _sl = SeedLoader()
+        if _sl.count() == 0:
+            print(f"📦 Auto-provisioned onion directory: {_sl.load_bundled_seedlist()}")
+    except Exception as _e:  # pragma: no cover - never block startup
+        print(f"⚠ Seed auto-provision skipped: {_e}")
+
     # Initialize components
     ai_client = AIClient()
     tor_manager = TorManager()
@@ -54,7 +71,8 @@ def create_app():
         'onion': OnionCrawler(),
         'forum': ForumScraper(),
         'enhanced': EnhancedCrawler(),
-        'universal': UniversalScraper()
+        'universal': UniversalScraper(),
+        'crawl4ai': Crawl4AIAdapter()
     }
     
     # Enhanced analyzers
@@ -198,48 +216,70 @@ def create_app():
             ]
         })
     
+    def _mask_key(key):
+        """Never send a real API key back to the browser."""
+        if not key:
+            return None
+        if len(key) <= 8:
+            return "*" * len(key)
+        return f"{key[:4]}{'*' * (len(key) - 8)}{key[-4:]}"
+
     @app.route('/api/ai/config', methods=['GET', 'POST'])
     def ai_config():
-        """Get or update AI configuration"""
+        """Get or update AI configuration (provider, model, base_url, api_key)"""
         db = get_db()
-        
+
         if request.method == 'GET':
             config = db.execute(
-                'SELECT * FROM ai_configs ORDER BY created_at DESC LIMIT 1'
+                'SELECT * FROM ai_configs WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
             ).fetchone()
-            
+            if not config:
+                config = db.execute(
+                    'SELECT * FROM ai_configs ORDER BY created_at DESC LIMIT 1').fetchone()
             if config:
                 return jsonify({
-                    'provider': config['provider'],
-                    'model_name': config['model_name'],
-                    'base_url': config['base_url'],
-                    'api_key': '***' if config['api_key'] else None
-                })
-            else:
-                return jsonify({
-                    'provider': 'openrouter',
-                    'model_name': 'deepseek/deepseek-r1-0528:free',
-                    'base_url': 'https://openrouter.ai/api/v1',
-                    'api_key': None
-                })
-        
-        elif request.method == 'POST':
-            data = request.get_json()
-            
-            db.execute('''
-                INSERT INTO ai_configs (provider, model_name, base_url, api_key, created_at)
-                VALUES (?, ?, ?, ?, ?)
-            ''', (
-                data.get('provider'),
-                data.get('model_name'),
-                data.get('base_url'),
-                data.get('api_key'),
-                datetime.utcnow()
-            ))
-            db.commit()
-            
-            return jsonify({'message': 'AI configuration updated successfully'})
-    
+                    'provider': config['provider'], 'model_name': config['model_name'],
+                    'base_url': config['base_url'], 'api_key': _mask_key(config['api_key']),
+                    'has_api_key': bool(config['api_key'])})
+            return jsonify({
+                'provider': 'openrouter', 'model_name': 'deepseek/deepseek-r1-0528:free',
+                'base_url': 'https://openrouter.ai/api/v1', 'api_key': None,
+                'has_api_key': False})
+
+        data = request.get_json() or {}
+        provider = (data.get('provider') or '').strip().lower()
+        model_name = (data.get('model_name') or '').strip()
+        base_url = (data.get('base_url') or '').strip()
+        if not provider or not model_name:
+            return jsonify({'error': 'provider and model_name are required'}), 400
+        new_key = (data.get('api_key') or '').strip()
+        existing = db.execute(
+            'SELECT * FROM ai_configs ORDER BY created_at DESC LIMIT 1').fetchone()
+        if existing and (not new_key or '*' in new_key):
+            new_key = existing['api_key'] or ''
+        db.execute('UPDATE ai_configs SET is_active = 0')
+        db.execute('''
+            INSERT INTO ai_configs (provider, model_name, base_url, api_key, is_active, created_at)
+            VALUES (?, ?, ?, ?, 1, ?)
+        ''', (provider, model_name, base_url, new_key, datetime.utcnow()))
+        db.commit()
+        return jsonify({'message': 'AI configuration updated successfully',
+                        'has_api_key': bool(new_key)})
+
+    @app.route('/api/ai/test', methods=['POST'])
+    def ai_test():
+        """Test the currently-configured AI provider connection."""
+        db = get_db()
+        config = db.execute(
+            'SELECT * FROM ai_configs WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
+        ).fetchone()
+        if not config:
+            return jsonify({'success': False, 'error': 'No AI configuration set'}), 400
+        try:
+            return jsonify(asyncio.run(ai_client.test_connection(dict(config))))
+        except Exception as e:
+            return jsonify({'success': False, 'error': str(e)}), 200
+
     @app.route('/api/investigate', methods=['POST'])
     def start_investigation():
         """Start a new OSINT investigation"""
@@ -258,13 +298,19 @@ def create_app():
         db.commit()
         
         investigation_id = cursor.lastrowid
-        
-        # Start investigation in background
-        asyncio.create_task(run_investigation(
-            investigation_id, 
-            query, 
-            data.get('options', {})
-        ))
+
+        # Run the investigation on a background thread with its own event loop.
+        # Flask handlers are synchronous, so asyncio.create_task() would fail.
+        def _run():
+            try:
+                asyncio.run(run_investigation(investigation_id, query, data.get('options', {})))
+            except Exception as exc:  # pragma: no cover
+                db2 = get_db()
+                db2.execute("UPDATE investigations SET status='failed', error_message=? WHERE id=?",
+                            (str(exc), investigation_id))
+                db2.commit()
+
+        threading.Thread(target=_run, daemon=True).start()
         
         return jsonify({
             'investigation_id': investigation_id,
@@ -419,12 +465,22 @@ def create_app():
             ''', (refined_query, 'searching', investigation_id))
             db.commit()
             
-            # Search across multiple engines
+            # Search across multiple engines. Implementations differ: async
+            # returning a list, or sync returning a dict with a 'results' key.
             all_results = []
             for engine_name, engine in search_engines.items():
                 try:
-                    results = await engine.search(refined_query, max_results=25)
-                    all_results.extend(results)
+                    if inspect.iscoroutinefunction(engine.search):
+                        raw = await engine.search(refined_query, max_results=25)
+                    else:
+                        raw = engine.search(refined_query, max_results=25)
+                    if isinstance(raw, dict):
+                        raw = raw.get('results', raw.get('onions', []))
+                    if isinstance(raw, list):
+                        for item in raw:
+                            if isinstance(item, dict) and item.get('url'):
+                                item.setdefault('source', engine_name)
+                                all_results.append(item)
                 except Exception as e:
                     print(f"Search engine {engine_name} failed: {e}")
             
@@ -514,6 +570,15 @@ def create_app():
             ''', ('failed', str(e), investigation_id))
             db.commit()
             print(f"Investigation {investigation_id} failed: {e}")
+        finally:
+            # Release aiohttp sessions so the per-thread event loop closes cleanly.
+            try:
+                await ai_client.close()
+                for engine in search_engines.values():
+                    if hasattr(engine, 'close'):
+                        await engine.close()
+            except Exception:
+                pass
     
     @app.route('/api/statistics', methods=['GET'])
     def get_statistics():
@@ -600,5 +665,179 @@ def create_app():
             'memory_usage': '45%',
             'cpu_usage': '12%'
         })
-    
+
+    # ------------------------------------------------------------------
+    # Local full-text search index + seed directory + IOC + reporting +
+    # monitoring + licensing + hidden-service telemetry + crawl4ai
+    # ------------------------------------------------------------------
+    from core.search.local_index import LocalIndex
+    from core.data.seed_loader import SeedLoader
+    local_index = LocalIndex()
+    seed_loader = SeedLoader()
+
+    @app.route('/api/local/search', methods=['GET'])
+    def local_search():
+        q = (request.args.get('q') or '').strip()
+        limit = request.args.get('limit', 50, type=int)
+        if not q:
+            return jsonify({'query': '', 'results': [], 'count': 0})
+        results = local_index.search(q, limit=min(limit, 200))
+        return jsonify({'query': q, 'results': results, 'count': len(results)})
+
+    @app.route('/api/local/stats', methods=['GET'])
+    def local_stats():
+        return jsonify(local_index.stats())
+
+    @app.route('/api/local/ingest', methods=['POST'])
+    def local_ingest():
+        data = request.get_json() or {}
+        if data.get('directory'):
+            return jsonify({'success': True, **local_index.import_directory(
+                directory=data['directory'], category=data.get('category', 'imported'))})
+        docs = data.get('documents', [])
+        if not docs:
+            return jsonify({'error': 'Provide documents[] or a directory path'}), 400
+        return jsonify({'success': True, **local_index.index_many(docs)})
+
+    @app.route('/api/local/remove', methods=['POST'])
+    def local_remove():
+        url = (request.get_json() or {}).get('url', '')
+        if not url:
+            return jsonify({'error': 'url required'}), 400
+        return jsonify({'success': local_index.remove_document(url)})
+
+    @app.route('/api/seed/load', methods=['POST'])
+    def seed_load():
+        data = request.get_json() or {}
+        path = data.get('path')
+        result = seed_loader.load_file(path, source='user-file') if path \
+            else seed_loader.load_bundled_seedlist()
+        return jsonify({'success': True, 'total_sites': seed_loader.count(), **result})
+
+    @app.route('/api/directory', methods=['GET'])
+    def directory():
+        category = request.args.get('category')
+        limit = request.args.get('limit', 1000, type=int)
+        sites = seed_loader.list_sites(category=category, limit=min(limit, 5000))
+        return jsonify({'total': len(sites), 'categories': seed_loader.categories(),
+                        'sites': sites})
+
+    @app.route('/api/analyze/iocs', methods=['POST'])
+    def analyze_iocs():
+        from core.analyzers.ioc_extractor import IOCExtractor
+        data = request.get_json() or {}
+        text = data.get('text', '') or data.get('content', '')
+        if not text:
+            return jsonify({'error': 'text is required'}), 400
+        ex = IOCExtractor()
+        iocs = ex.extract(text)
+        return jsonify({'success': True, 'iocs': iocs, 'counts': ex.counts(iocs)})
+
+    @app.route('/api/investigations/<int:investigation_id>/report/pdf', methods=['GET'])
+    def report_pdf(investigation_id):
+        try:
+            path = report_generator.generate_pdf_report(investigation_id)
+            return send_from_directory(Config.REPORTS_DIR, os.path.basename(path),
+                                       as_attachment=True)
+        except ValueError as e:
+            return jsonify({'error': str(e)}), 404
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+
+    @app.route('/api/investigations/<int:investigation_id>/report/csv', methods=['GET'])
+    def report_csv(investigation_id):
+        try:
+            path = report_generator.export_csv(investigation_id)
+            if not path:
+                return jsonify({'error': 'No results to export'}), 404
+            return send_from_directory(Config.REPORTS_DIR, os.path.basename(path),
+                                       as_attachment=True)
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+
+    from core.monitor import get_monitor
+
+    @app.route('/api/monitor/keywords', methods=['GET', 'POST'])
+    def monitor_keywords():
+        if request.method == 'GET':
+            return jsonify({'keywords': get_monitor().list_keywords()})
+        data = request.get_json() or {}
+        action = data.get('action', 'add')
+        keyword = (data.get('keyword') or '').strip()
+        if not keyword:
+            return jsonify({'error': 'keyword is required'}), 400
+        if action == 'remove':
+            return jsonify({'success': get_monitor().remove_keyword(keyword), 'action': 'remove'})
+        return jsonify({'success': get_monitor().add_keyword(keyword, data.get('category', 'general')),
+                        'action': 'add'})
+
+    @app.route('/api/monitor/scan', methods=['POST'])
+    def monitor_scan():
+        return jsonify({'success': True, **get_monitor().run_cycle()})
+
+    @app.route('/api/monitor/alerts', methods=['GET'])
+    def monitor_alerts():
+        status = request.args.get('status')
+        limit = request.args.get('limit', 100, type=int)
+        return jsonify({'alerts': get_monitor().list_alerts(status=status, limit=min(limit, 500))})
+
+    @app.route('/api/monitor/alerts/status', methods=['POST'])
+    def monitor_alerts_status():
+        data = request.get_json() or {}
+        return jsonify({'success': True,
+                        'updated': get_monitor().mark_alerts(data.get('status', 'read'), data.get('ids'))})
+
+    from core.licensing import get_license_manager
+
+    @app.route('/api/license/status', methods=['GET'])
+    def license_status():
+        return jsonify(get_license_manager().status())
+
+    @app.route('/api/license/activate', methods=['POST'])
+    def license_activate():
+        data = request.get_json() or {}
+        key = (data.get('key') or '').strip()
+        if not key:
+            return jsonify({'success': False, 'message': 'License key required'}), 400
+        return jsonify(get_license_manager().activate(key))
+
+    @app.route('/api/license/info', methods=['GET'])
+    def license_info():
+        from core.licensing import machine_fingerprint, EDITION_KEYS
+        return jsonify({'product': 'Vireon-INTEL', 'version': '1.0.2',
+                        'editions': EDITION_KEYS, 'machine_fingerprint': machine_fingerprint(),
+                        'status': get_license_manager().status()})
+
+    @app.route('/api/hs/probe', methods=['POST'])
+    def hs_probe():
+        data = request.get_json() or {}
+        address = (data.get('address') or data.get('url') or '').strip()
+        if not address:
+            return jsonify({'error': 'address is required'}), 400
+        from core.tor.hs_probe import HiddenServiceProbe
+        probe = HiddenServiceProbe()
+        try:
+            result = asyncio.run(probe.probe(address))
+        finally:
+            asyncio.run(probe.close())
+        return jsonify({'success': True, **result})
+
+    @app.route('/api/crawl/crawl4ai', methods=['POST'])
+    def crawl_crawl4ai():
+        data = request.get_json() or {}
+        urls = data.get('urls') or ([data.get('url')] if data.get('url') else [])
+        if not urls:
+            return jsonify({'error': 'Provide urls[] or a url'}), 400
+        adapter = crawlers['crawl4ai']
+        if not adapter.is_available():
+            return jsonify({'success': False, 'available': False,
+                            'message': 'crawl4ai not installed and CRAWL4AI_SERVER_URL not set'}), 200
+        results = asyncio.run(adapter.batch_crawl(urls, concurrency=data.get('concurrency', 4)))
+        return jsonify({'success': True, 'available': True, 'results': results})
+
+    # Start the continuous monitoring scheduler (daemon thread).
+    from core.monitor import get_scheduler
+    get_scheduler().interval_seconds = int(os.environ.get('MONITOR_INTERVAL_SECONDS', '300'))
+    get_scheduler().start()
+
     return app

@@ -184,7 +184,7 @@ class MultiEngineSearch:
                 'count': 0
             }
     
-    def search_multiple_engines(self, query, engines=None, max_workers=10, delay_between_requests=1):
+    def search_multiple_engines(self, query, engines=None, max_workers=10, delay_between_requests=0.1):
         """Search across multiple engines concurrently with rate limiting"""
         if engines is None:
             engines = list(SEARCH_ENGINES.keys())
@@ -329,12 +329,16 @@ class MultiEngineSearch:
             'engines_used': len(engines)
         }
     
-    def search(self, query, engines=None, max_workers=10, use_async=False):
+    def search(self, query, engines=None, max_workers=10, use_async=False,
+               max_results=None):
         """Main search interface - chooses sync or async based on preference"""
         if use_async:
             return asyncio.run(self.async_search_multiple_engines(query, engines))
-        else:
-            return self.search_multiple_engines(query, engines, max_workers)
+        result = self.search_multiple_engines(query, engines, max_workers)
+        if max_results and isinstance(result, dict) and isinstance(result.get('results'), list):
+            result['results'] = result['results'][:max_results]
+            result['total_results'] = len(result['results'])
+        return result
     
     def get_available_engines(self):
         """Get list of available search engines"""

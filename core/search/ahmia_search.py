@@ -485,7 +485,7 @@ class AhmiaSearch:
             'average_results_per_search': total_results / total_searches if total_searches > 0 else 0,
             'cache_size': total_searches
         }
-async def get_session(self):
+    async def get_session(self):
         """Get aiohttp session"""
         if self.session is None or self.session.closed:
             timeout = aiohttp.ClientTimeout(total=30)

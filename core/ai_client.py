@@ -41,7 +41,16 @@ class AIClient:
                     'gpt-3.5-turbo': 'GPT-3.5 Turbo'
                 }
             },
-            'anthropic': {
+                        'google': {
+                'base_url': 'https://generativelanguage.googleapis.com',
+                'api_key': self.config.GOOGLE_API_KEY,
+                'models': {
+                    'gemini-2.0-flash': 'Gemini 2.0 Flash',
+                    'gemini-2.5-pro': 'Gemini 2.5 Pro',
+                    'gemini-1.5-flash': 'Gemini 1.5 Flash'
+                }
+            },
+'anthropic': {
                 'base_url': 'https://api.anthropic.com/v1',
                 'api_key': self.config.ANTHROPIC_API_KEY,
                 'models': {
@@ -301,22 +310,34 @@ Provide detailed analysis in the specified JSON format."""
         elif config['provider'] == 'anthropic':
             headers['x-api-key'] = config['api_key']
             headers['anthropic-version'] = '2023-06-01'
-            
-            payload = {
-                "model": model,
-                "messages": messages,
-                "max_tokens": 4000
-            }
-            
+            payload = {"model": model, "messages": messages, "max_tokens": 4000}
             endpoint = f"{config['base_url']}/messages"
-            
+
+        elif config['provider'] == 'google':
+            headers['x-goog-api-key'] = config['api_key']
+            contents = [{"role": m["role"], "parts": [{"text": m["content"]}]} for m in messages]
+            payload = {"contents": contents}
+            model_part = model.split("/")[-1]
+            endpoint = f"{config['base_url']}/v1beta/models/{model_part}:generateContent"
+            async with session.post(endpoint, headers=headers, json=payload) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    try:
+                        return data['candidates'][0]['content']['parts'][0]['text']
+                    except (KeyError, IndexError, TypeError):
+                        raise Exception("Unexpected Google API response shape")
+                error_text = await response.text()
+                raise Exception(f"API request failed: {response.status} - {error_text}")
+
         else:
-            raise ValueError(f"Unsupported provider: {config['provider']}")
-        
+            # Custom / OpenAI-compatible endpoint (user-defined base_url + model)
+            headers['Authorization'] = f"Bearer {config['api_key']}"
+            payload = {"model": model, "messages": messages, "temperature": 0.7, "max_tokens": 4000}
+            endpoint = f"{config['base_url']}/chat/completions"
+
         async with session.post(endpoint, headers=headers, json=payload) as response:
             if response.status == 200:
                 data = await response.json()
-                
                 if config['provider'] == 'anthropic':
                     return data['content'][0]['text']
                 else:
@@ -324,3 +345,19 @@ Provide detailed analysis in the specified JSON format."""
             else:
                 error_text = await response.text()
                 raise Exception(f"API request failed: {response.status} - {error_text}")
+
+    async def test_connection(self, config):
+        """Verify the configured AI provider is reachable."""
+        if not config.get('api_key'):
+            return {'success': False, 'provider': config.get('provider'),
+                    'message': 'No API key configured. Set one in Settings.'}
+        try:
+            response = await self.make_api_request(
+                config=config, model=config.get('model_name') or 'gpt-3.5-turbo',
+                messages=[{"role": "user", "content": "Reply with the single word: OK"}])
+            ok = bool(response) and 'ok' in response.lower()
+            return {'success': ok, 'provider': config.get('provider'),
+                    'message': 'Connection verified' if ok else f'Unexpected response: {response[:80]}'}
+        except Exception as exc:
+            return {'success': False, 'provider': config.get('provider'),
+                    'message': f'Connection failed: {exc}'}

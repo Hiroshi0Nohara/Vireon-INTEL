@@ -65,6 +65,26 @@ class VireonIntel {
                 this.saveAIConfig();
             });
         }
+        // Local search / seeds
+        const lsf = document.getElementById('localSearchForm');
+        if (lsf) lsf.addEventListener('submit', e => { e.preventDefault(); this.localSearch(); });
+        const lsb = document.getElementById('loadSeedsBtn');
+        if (lsb) lsb.addEventListener('click', () => this.loadSeeds());
+        const rdb = document.getElementById('refreshDirectoryBtn');
+        if (rdb) rdb.addEventListener('click', () => this.loadDirectory());
+        // Monitoring
+        const mf = document.getElementById('monitorForm');
+        if (mf) mf.addEventListener('submit', e => { e.preventDefault(); this.addMonitorKeyword(); });
+        const rsb = document.getElementById('runScanBtn');
+        if (rsb) rsb.addEventListener('click', () => this.runMonitorScan());
+        const mrb = document.getElementById('markReadBtn');
+        if (mrb) mrb.addEventListener('click', () => this.markAlertsRead());
+        // IOC
+        const iocb = document.getElementById('extractIocsBtn');
+        if (iocb) iocb.addEventListener('click', () => this.extractIocs());
+        // License
+        const lf = document.getElementById('licenseForm');
+        if (lf) lf.addEventListener('submit', e => { e.preventDefault(); this.activateLicense(); });
         
         // Settings tabs
         document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -115,7 +135,12 @@ class VireonIntel {
                 this.loadRecentActivity(),
                 this.loadInvestigations(),
                 this.loadAIConfig(),
-                this.loadToolStatus()
+                this.loadToolStatus(),
+                this.loadLocalStats(),
+                this.loadDirectory(),
+                this.loadMonitorKeywords(),
+                this.loadMonitorAlerts(),
+                this.loadLicenseStatus()
             ]);
         } catch (error) {
             console.error('Error loading initial data:', error);
@@ -1044,6 +1069,90 @@ class VireonIntel {
             const minutes = Math.floor(diffMinutes % 60);
             return `${hours}h ${minutes}m`;
         }
+    }
+
+    async loadLocalStats() {
+        try { const d = await (await fetch('/api/local/stats')).json();
+              const el=document.getElementById('indexDocCount'); if(el) el.textContent=d.documents||0;
+        } catch(e){ console.error(e); }
+    }
+    async localSearch() {
+        const q=document.getElementById('localSearchInput').value.trim();
+        const c=document.getElementById('localSearchResults');
+        if(!q){ c.innerHTML='<p style="opacity:.6;">Enter a search term.</p>'; return; }
+        c.innerHTML='<p style="opacity:.6;">Searching...</p>';
+        try {
+            const d=await (await fetch('/api/local/search?q='+encodeURIComponent(q))).json();
+            if(!d.results||!d.results.length){ c.innerHTML='<p style="opacity:.6;">No results.</p>'; return; }
+            c.innerHTML=d.results.slice(0,20).map(r=>`<div class="activity-item"><strong>${r.title||r.url}</strong><div style="font-size:.85rem;opacity:.8;">${r.url}</div><p style="font-size:.9rem;">${r.snippet||''}</p>${r.category?`<span class="badge">${r.category}</span>`:''}</div>`).join('');
+        } catch(e){ c.innerHTML='<p style="color:var(--danger-color);">Search failed.</p>'; }
+    }
+    async loadSeeds() {
+        try { const d=await (await fetch('/api/seed/load',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+              this.showNotification(`Seed list loaded: ${d.total_sites} .onion sites`,'success');
+              const el=document.getElementById('seedCount'); if(el) el.textContent=d.total_sites||0; this.loadDirectory();
+        } catch(e){ this.showNotification('Failed to load seed list','error'); }
+    }
+    async loadDirectory() {
+        try {
+            const d=await (await fetch('/api/directory?limit=100')).json();
+            const c=document.getElementById('directoryList');
+            const el=document.getElementById('seedCount'); if(el) el.textContent=d.total||0;
+            if(!d.sites||!d.sites.length){ c.innerHTML='<p style="opacity:.6;">No sites loaded yet.</p>'; return; }
+            c.innerHTML=d.sites.slice(0,50).map(s=>`<div class="activity-item"><strong>${s.name||s.url}</strong><div style="font-size:.85rem;opacity:.8;">${s.url}</div><div style="margin-top:5px;"><span class="badge">${s.category}</span></div></div>`).join('');
+        } catch(e){ console.error(e); }
+    }
+    async loadMonitorKeywords() {
+        try {
+            const d=await (await fetch('/api/monitor/keywords')).json();
+            const c=document.getElementById('monitorKeywords');
+            if(!d.keywords||!d.keywords.length){ c.innerHTML='<p style="opacity:.6;">No keywords monitored yet.</p>'; return; }
+            c.innerHTML=d.keywords.map(k=>`<div class="activity-item" style="display:flex;justify-content:space-between;align-items:center;"><span><strong>${k.keyword}</strong> <span class="badge">${k.category}</span></span><button class="btn btn-secondary btn-sm" data-del="${k.keyword}">Remove</button></div>`).join('');
+            c.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{await fetch('/api/monitor/keywords',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'remove',keyword:b.dataset.del})});this.loadMonitorKeywords();}));
+        } catch(e){ console.error(e); }
+    }
+    async addMonitorKeyword() {
+        const kw=document.getElementById('monitorKeyword').value.trim(); if(!kw) return;
+        await fetch('/api/monitor/keywords',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:kw,category:'general'})});
+        document.getElementById('monitorKeyword').value=''; this.loadMonitorKeywords(); this.showNotification(`Monitoring "${kw}"`,'success');
+    }
+    async runMonitorScan(){ await fetch('/api/monitor/scan',{method:'POST'}); this.loadMonitorAlerts(); this.showNotification('Scan complete','success'); }
+    async loadMonitorAlerts() {
+        try {
+            const d=await (await fetch('/api/monitor/alerts?limit=50')).json();
+            const c=document.getElementById('monitorAlerts');
+            if(!d.alerts||!d.alerts.length){ c.innerHTML='<p style="opacity:.6;">No alerts yet.</p>'; return; }
+            c.innerHTML=d.alerts.map(a=>`<div class="activity-item"><span class="badge">${a.severity}</span> <strong>${a.keyword}</strong><div style="font-size:.85rem;opacity:.8;">${a.url||''}</div><p style="font-size:.9rem;">${a.snippet||''}</p><div style="font-size:.8rem;opacity:.6;">${a.created_at} · ${a.status}</div></div>`).join('');
+        } catch(e){ console.error(e); }
+    }
+    async markAlertsRead(){ await fetch('/api/monitor/alerts/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'read'})}); this.loadMonitorAlerts(); }
+    async extractIocs() {
+        const t=document.getElementById('iocInput').value.trim();
+        const c=document.getElementById('iocResults');
+        if(!t){ c.innerHTML='<p style="opacity:.6;">Paste content to extract indicators.</p>'; return; }
+        c.innerHTML='<p style="opacity:.6;">Extracting...</p>';
+        try {
+            const d=await (await fetch('/api/analyze/iocs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})})).json();
+            const iocs=d.iocs||{}, sec=[];
+            const labels={emails:'📧 Emails',bitcoin:'₿ Bitcoin',ethereum:'⬡ Ethereum',monero:'◈ Monero',onion:'🧅 .onion Links',url:'🔗 URLs',ipv4:'🖧 IPv4',ipv6:'🖧 IPv6',phone:'📞 Phones',telegram:'💬 Telegram',wickr:'💬 Wickr',credit_card:'💳 Credit Cards'};
+            for(const k of Object.keys(labels)){ const it=iocs[k]||[]; if(it.length) sec.push(`<p><strong>${labels[k]} (${it.length})</strong></p><ul>${it.slice(0,40).map(i=>`<li style="word-break:break-all;">${i}</li>`).join('')}</ul>`); }
+            if(iocs.hashes){ for(const [hk,hl] of Object.entries(iocs.hashes)){ if(hl.length) sec.push(`<p><strong>🔒 ${hk.toUpperCase()} (${hl.length})</strong></p><ul>${hl.slice(0,20).map(i=>`<li style="word-break:break-all;">${i}</li>`).join('')}</ul>`); } }
+            c.innerHTML=sec.length?sec.join(''):'<p style="opacity:.6;">No indicators found.</p>';
+        } catch(e){ c.innerHTML='<p style="color:var(--danger-color);">Extraction failed.</p>'; }
+    }
+    async loadLicenseStatus() {
+        try {
+            const d=await (await fetch('/api/license/status')).json();
+            const c=document.getElementById('licenseStatus'); if(!c) return;
+            if(d.licensed) c.innerHTML=`<div class="activity-item"><span class="badge" style="background:var(--success-color);">Licensed</span><strong>${d.edition||'Unknown'}</strong><div style="font-size:.9rem;">Licensee: ${d.licensee||'N/A'}</div><div style="font-size:.9rem;">Seats: ${d.seats||1}</div>${d.valid_until?`<div style="font-size:.85rem;opacity:.7;">Valid until ${d.valid_until}</div>`:''}</div>`;
+            else c.innerHTML=`<div class="activity-item"><span class="badge" style="background:var(--warning-color);">Not Licensed</span><p style="opacity:.8;">Enter your license key to activate this installation.</p></div>`;
+        } catch(e){ console.error(e); }
+    }
+    async activateLicense() {
+        const key=document.getElementById('licenseKeyInput').value.trim(); if(!key) return;
+        try { const d=await (await fetch('/api/license/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})})).json();
+              this.showNotification(d.message||'License result', d.success?'success':'error'); this.loadLicenseStatus();
+        } catch(e){ this.showNotification('Activation failed','error'); }
     }
 }
 
