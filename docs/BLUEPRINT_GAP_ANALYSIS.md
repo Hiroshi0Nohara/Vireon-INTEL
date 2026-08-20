@@ -62,7 +62,10 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
 - ✅ **Temporal index + versioning** (#6, §41/42): `core/research/temporal.py`.
 - ✅ **Backup/restore + investigation package** (#9, §72/113/114): `core/backup.py`.
 
+## Progress (batch 4)
+- ✅ **Research event stream** (§90-92): `core/research/events.py`, real lifecycle events streamed to UI (no fake counters).
+- ✅ **Source reliability / evidence strength** (§59/125) — in progress.
+
 ## Next implementation batch
-- #10 Source reliability / evidence strength (§59/125).
-- Research event stream (§90-92) — real progress events (no fake counters).
 - #7 Corroboration / source-lineage (§32/60/135) wiring into research output.
+- Source reliability model (§59/125).
