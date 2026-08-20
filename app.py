@@ -47,6 +47,16 @@ def create_app():
     # self-contained under flask run / gunicorn / waitress / uwsgi.
     init_db_sync()
 
+    # Security headers on every response (sellable-product hardening).
+    @app.after_request
+    def _security_headers(resp):
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("X-XSS-Protection", "1; mode=block")
+        resp.headers.setdefault("Server", "Vireon-INTEL")
+        return resp
+
     # Auto-provision on first run: if the onion directory is empty, load the
     # bundled seed list so /api/directory is populated out-of-the-box.
     try:

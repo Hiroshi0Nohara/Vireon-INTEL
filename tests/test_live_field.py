@@ -109,3 +109,15 @@ def test_api_spec_endpoints():
     d = c.get("/api/docs")
     assert d.status_code == 200
     assert d.get_json()["count"] > 20
+
+
+def test_security_headers():
+    """Every response must carry security headers."""
+    from app import create_app
+    app = create_app()
+    app.config["TESTING"] = True
+    c = app.test_client()
+    r = c.get("/api/status")
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert r.headers.get("Server") == "Vireon-INTEL"
