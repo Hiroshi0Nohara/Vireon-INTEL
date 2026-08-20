@@ -126,15 +126,29 @@ class DeepResearch:
         classification = self.classifier.classify(query)
         standalone = classification.get("standalone") or query
 
+        # Build the research plan (Blueprint §11/12) + query expansions.
+        from core.research.planner import ResearchPlanner
+        plan = ResearchPlanner().plan(query, depth=mode, scope="mixed")
+
         if classification.get("skip_search"):
             answer, sources = self.writer.write(
                 standalone, [], mode=mode, stream=stream)
             return {"query": query, "standalone": standalone,
-                    "classification": classification, "answer": answer,
+                    "classification": classification, "plan": plan,
+                    "answer": answer,
                     "sources": sources, "elapsed_ms": round((time.time()-t0)*1000)}
 
-        # 1. gather
+        # 1. gather across the original query + its expansions (broadens
+        #    discovery so we search the words the user mentioned, not just the
+        #    literal front-page result).
         candidates = self._gather(standalone, max_candidates)
+        for exp in plan["expansions"][1:4]:  # first few expansions
+            try:
+                candidates += self._gather(exp["generated_term"], max(5, max_candidates // 4))
+            except Exception:
+                continue
+        from core.research.search_sources import dedup
+        candidates = dedup(candidates)
         # 2. deep-crawl + extract facts
         enriched = self._deep_crawl(standalone, candidates)
         # 3. rerank
@@ -162,6 +176,7 @@ class DeepResearch:
             "answer": answer,
             "sources": sources,
             "candidate_count": len(candidates),
+            "plan": plan,
             "elapsed_ms": round((time.time() - t0) * 1000),
         }
         # Persist history (and index for searchability) when requested.
