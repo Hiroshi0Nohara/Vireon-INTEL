@@ -94,6 +94,12 @@ class AnswerWriter:
 
         try:
             cfg = self.ai_client.get_active_config()
+            # No API key configured: skip straight to the deterministic fallback
+            # writer instead of attempting a request that would only fail (and
+            # log a misleading error). The fallback still emits full citations.
+            if not (cfg or {}).get("api_key"):
+                fallback = self.format_answer(self._fallback_answer(question, sources), sources)
+                return (iter([fallback]) if stream else fallback, sources)
             if stream:
                 return self._stream(prompt, cfg), sources
             import asyncio

@@ -1096,4 +1096,40 @@ def create_app():
                         'seed_directory_available': src.seed is not None,
                         'worker_pool': get_pool().max_workers})
 
+    @app.route('/api/graph', methods=['GET'])
+    def knowledge_graph():
+        """Knowledge-graph surfacing (Blueprint §39/40/93).
+
+        Returns the persistent entity/relationship graph accumulated from
+        research runs: entity nodes (Person/Organization/Alias/Site/URL/...)
+        and evidence-backed edges (hosted_on, appears_in, ...). Supports
+        ?entity_id= to fetch a single node's neighborhood, ?type= to filter
+        node types, and ?limit= for pagination of the full export.
+        """
+        try:
+            from core.research.entities import KnowledgeGraph
+            kg = KnowledgeGraph(Config.DATABASE_PATH)
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+
+        entity_id = request.args.get('entity_id')
+        etype = request.args.get('type')
+        limit = request.args.get('limit', 500, type=int)
+
+        try:
+            if entity_id:
+                node = kg.get_entity(entity_id)
+                if node is None:
+                    return jsonify({'error': 'entity not found'}), 404
+                return jsonify({'entity': node,
+                                'neighbors': kg.neighbors(entity_id)})
+            if etype:
+                return jsonify({'type': etype,
+                                'nodes': kg.by_type(etype, limit),
+                                'summary': kg.graph_summary()})
+            return jsonify(kg.export(limit_nodes=limit,
+                                     limit_edges=request.args.get('edges', 1000, type=int)))
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+
     return app

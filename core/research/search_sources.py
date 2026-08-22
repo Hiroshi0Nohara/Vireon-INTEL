@@ -87,10 +87,14 @@ class SearchSources:
         out = []
         if self.local:
             for r in self.local.search(query, limit=limit):
+                # Prefer the full indexed body so downstream fact/entity
+                # extraction and knowledge-graph population see the real
+                # content, not just the FTS highlight window (snippet).
+                content = r.get("body") or r.get("snippet") or ""
                 out.append({
                     "url": r.get("url", ""),
                     "title": _clean_title(r.get("title", "")),
-                    "content": r.get("snippet") or "",
+                    "content": content,
                     "snippet": r.get("snippet") or "",
                     "source": "offline-index",
                 })

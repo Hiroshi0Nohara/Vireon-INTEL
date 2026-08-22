@@ -19,6 +19,7 @@ class AIClient:
     def __init__(self):
         self.config = Config()
         self.session = None
+        self._session_loop = None
         
         # Default providers configuration
         self.providers = {
@@ -61,11 +62,26 @@ class AIClient:
         }
     
     async def get_session(self):
-        """Get or create aiohttp session"""
-        if self.session is None:
+        """Get or create an aiohttp session bound to the *current* event loop.
+
+        The app drives LLM calls through `asyncio.run(...)`, which runs each
+        coroutine on a fresh, short-lived loop. An aiohttp session created on
+        one such loop is unusable on the next (its loop is already closed),
+        which surfaced as `RuntimeError: Event loop is closed` on every call
+        after the first. We therefore key the session to the running loop and
+        rebuild it whenever the loop changes or the old one is closed.
+        """
+        loop = asyncio.get_running_loop()
+        if self.session is None or self.session.closed or self._session_loop is not loop:
+            if self.session is not None and not self.session.closed:
+                try:
+                    await self.session.close()
+                except Exception:
+                    pass
             self.session = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=60)
             )
+            self._session_loop = loop
         return self.session
     
     async def close(self):
@@ -73,6 +89,7 @@ class AIClient:
         if self.session:
             await self.session.close()
             self.session = None
+        self._session_loop = None
     
     def get_active_config(self) -> Dict[str, str]:
         """Get active AI configuration from database.

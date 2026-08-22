@@ -34,6 +34,27 @@ def _escape_fts(query: str) -> str:
     return " ".join('"{}"'.format(t) if not t.startswith('"') else t for t in tokens)
 
 
+def _fts_or(query: str) -> str:
+    """Recall fallback: degrade the query to OR across terms.
+
+    FTS5 treats whitespace-separated quoted terms as implicit AND, so a
+    multi-term query silently returns nothing unless every term co-occurs in a
+    single document. For a discovery/research index that is a recall hole: a
+    partially-matching document is still a candidate. This builds an OR of the
+    same tokens so the caller can retry when the AND pass yields no rows.
+    """
+    tokens = re.findall(r'"[^"]*"|\S+', query or "")
+    if not tokens:
+        return ""
+    quoted = []
+    for t in tokens:
+        if t.startswith('"'):
+            quoted.append(t)
+        else:
+            quoted.append('"{}"'.format(t.strip().strip('"')))
+    return " OR ".join(quoted)
+
+
 def _content_hash(text: str) -> str:
     """Prefer native FNV-1a 64 (via vireon_native) when present."""
     try:
@@ -132,22 +153,42 @@ class LocalIndex:
         try:
             with sqlite3.connect(self.db_path) as db:
                 db.row_factory = sqlite3.Row
-                try:
-                    rows = db.execute(
-                        """SELECT doc.id, doc.url, doc.title, doc.category, doc.source, doc.fetched_at,
+                def _consume(rows):
+                    out = []
+                    for r in rows:
+                        body = r["body"] or ""
+                        out.append({"url": r["url"], "title": r["title"] or r["url"],
+                                    "category": r["category"], "source": r["source"],
+                                    "fetched_at": r["fetched_at"],
+                                    "snippet_title": r["st"] or "",
+                                    "snippet": r["sb"] or "",
+                                    "body": body[:200000],  # full text for extraction
+                                    "score": round(float(r["rank"]),4)})
+                    return out
+
+                _SELECT = """SELECT doc.id, doc.url, doc.title, doc.category, doc.source, doc.fetched_at,
                                   snippet(docs_fts,1,'[',']','…',24) AS st,
                                   snippet(docs_fts,2,'[',']','…',40) AS sb,
-                                  bm25(docs_fts) AS rank
-                           FROM docs_fts JOIN documents doc ON doc.id=docs_fts.rowid
-                           WHERE docs_fts MATCH ? ORDER BY rank LIMIT ?""",
+                                  bm25(docs_fts) AS rank, doc.body AS body
+                           FROM docs_fts JOIN documents doc ON doc.id=docs_fts.rowid"""
+                try:
+                    rows = db.execute(
+                        _SELECT + " WHERE docs_fts MATCH ? ORDER BY rank LIMIT ?",
                         (_escape_fts(query), limit)).fetchall()
-                    for r in rows:
-                        results.append({"url": r["url"], "title": r["title"] or r["url"],
-                                        "category": r["category"], "source": r["source"],
-                                        "fetched_at": r["fetched_at"],
-                                        "snippet_title": r["st"] or "",
-                                        "snippet": r["sb"] or "",
-                                        "score": round(float(r["rank"]),4)})
+                    results = _consume(rows)
+                    # AND yielded nothing: retry with OR recall so a partially
+                    # matching document is still returned as a candidate instead
+                    # of silently vanishing (discovery/index recall fix).
+                    if not results:
+                        or_query = _fts_or(query)
+                        if or_query:
+                            try:
+                                rows = db.execute(
+                                    _SELECT + " WHERE docs_fts MATCH ? ORDER BY rank LIMIT ?",
+                                    (or_query, limit)).fetchall()
+                                results = _consume(rows)
+                            except sqlite3.OperationalError:
+                                pass
                 except sqlite3.OperationalError:
                     like = f"%{query}%"
                     rows = db.execute(

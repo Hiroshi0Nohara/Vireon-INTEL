@@ -79,6 +79,15 @@ def normalize_entity(entity: Dict) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
+# Onion hostname of a URL, e.g. "xyzabcdef.onion". Returns "" when absent.
+_ONION_HOST_RE = re.compile(r"//([a-z2-7]{16,56}\.onion)", re.I)
+
+
+def extract_onion_host(url: str) -> str:
+    m = _ONION_HOST_RE.search(url or "")
+    return m.group(1).lower() if m else ""
+
+
 class KnowledgeGraph:
     """Persistent knowledge graph of entities and evidence-backed relationships."""
 
@@ -170,6 +179,50 @@ class KnowledgeGraph:
             db.commit()
         return eid
 
+    def get_entity(self, entity_id: str) -> Optional[Dict]:
+        with sqlite3.connect(self.db_path) as db:
+            db.row_factory = sqlite3.Row
+            row = db.execute(
+                "SELECT * FROM graph_entities WHERE entity_id=?", (entity_id,)).fetchone()
+            return dict(row) if row else None
+
+    def add_url(self, url: str, evidence_id: str = "") -> str:
+        """Store a URL as a first-class node; returns its canonical id."""
+        return self.add_entity({"type": "URL", "value": url,
+                                "normalized": (url or "").strip().lower()},
+                               evidence_id)
+
+    def link_source(self, url: str, entity_ids: List[str],
+                    evidence_id: str = "") -> List[str]:
+        """Link a source URL into the graph (Blueprint §40):
+
+        - the URL becomes a URL node;
+        - each entity observed on that source gets a `appears_in` edge from
+          the URL node (so analysts can trace an identifier back to the page
+          it was found on, with an evidence pointer);
+        - if the URL is an onion address, an OnionSite `hosted_on` edge is
+          added from the site node to the URL node.
+
+        Returns the ids of the edges created.
+        """
+        url_id = self.add_url(url, evidence_id)
+        edges = []
+        for eid in dict.fromkeys(entity_ids):
+            if not eid or eid == url_id:
+                continue
+            edges.append(self.add_edge(url_id, eid, "appears_in",
+                                       "OBSERVED", evidence_id))
+        host = extract_onion_host(url)
+        if host:
+            # Upsert the site node so the host is resolvable independently of
+            # whether the raw text happened to contain the onion string.
+            site_id = self.add_entity(
+                {"type": "OnionSite", "value": host, "normalized": host},
+                evidence_id)
+            edges.append(self.add_edge(site_id, url_id, "hosted_on",
+                                       "OBSERVED", evidence_id))
+        return edges
+
     def link_site_to_url(self, onion_id: str, url: str, evidence_id: str = "") -> str:
         """Edge: OnionSite hosts_on URL."""
         return self.add_edge(onion_id, url, "hosted_on", "OBSERVED", evidence_id)
@@ -188,8 +241,42 @@ class KnowledgeGraph:
                 (entity_id, entity_id)).fetchall()
             return [dict(r) for r in rows]
 
+    def all_entities(self, limit: int = 500) -> List[Dict]:
+        with sqlite3.connect(self.db_path) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                "SELECT * FROM graph_entities ORDER BY first_seen DESC LIMIT ?",
+                (max(1, min(limit, 5000)),)).fetchall()
+            return [dict(r) for r in rows]
+
+    def all_edges(self, limit: int = 1000) -> List[Dict]:
+        with sqlite3.connect(self.db_path) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                "SELECT * FROM graph_edges ORDER BY observed_at DESC LIMIT ?",
+                (max(1, min(limit, 5000)),)).fetchall()
+            return [dict(r) for r in rows]
+
+    def by_type(self, etype: str, limit: int = 500) -> List[Dict]:
+        with sqlite3.connect(self.db_path) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(
+                "SELECT * FROM graph_entities WHERE type=? "
+                "ORDER BY first_seen DESC LIMIT ?", (etype, max(1, min(limit, 5000)))).fetchall()
+            return [dict(r) for r in rows]
+
     def graph_summary(self) -> Dict:
         with sqlite3.connect(self.db_path) as db:
             ents = db.execute("SELECT COUNT(*) FROM graph_entities").fetchone()[0]
             edges = db.execute("SELECT COUNT(*) FROM graph_edges").fetchone()[0]
-            return {"entities": ents, "edges": edges}
+            site_rows = db.execute(
+                "SELECT COUNT(DISTINCT value) FROM graph_entities WHERE type='OnionSite'").fetchone()[0]
+            return {"entities": ents, "edges": edges, "onion_sites": site_rows}
+
+    def export(self, limit_nodes: int = 500, limit_edges: int = 1000) -> Dict:
+        """Full serializable graph for the surfacing API / visualization."""
+        return {
+            "summary": self.graph_summary(),
+            "nodes": self.all_entities(limit_nodes),
+            "edges": self.all_edges(limit_edges),
+        }

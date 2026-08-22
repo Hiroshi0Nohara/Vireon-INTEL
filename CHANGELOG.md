@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.4 — Knowledge-graph runtime wiring, index recall, AI-session fix
+
+### Knowledge graph now writes edges + surfaces via API (Blueprint §39/40/93)
+- Research runs now call `KnowledgeGraph.link_source()` for every selected source:
+  the source URL is stored as a node and linked to each entity extracted on that
+  page via an `appears_in` edge; onion URLs additionally get a `hosted_on` edge to
+  their site node. Every edge carries the evidence pointer. (Previously only nodes
+  were persisted and the edge loop was dead code.)
+- New `GET /api/graph` endpoint surfaces the graph: full node/edge export,
+  `?type=` node-type filter, `?entity_id=` neighborhood query (404 on unknown
+  node). Added to `api/openapi.json`.
+
+### Index recall (core/search/local_index.py)
+FTS5 treats whitespace-separated quoted terms as implicit AND, so a multi-term
+research query silently dropped documents that matched only some terms. `search()`
+now retries with an OR of the same tokens when the AND pass yields nothing, so
+partial matches remain candidates instead of vanishing from discovery.
+
+### Full-body extraction (core/research/search_sources.py)
+`offline_fts` now forwards the full indexed body (not just the FTS highlight
+snippet) downstream, so entity/fact/knowledge-graph extraction sees the real
+content rather than a ~40-word window.
+
+### AI-session fix (core/ai_client.py) + no-key writer guard (core/research/writer.py)
+- The aiohttp session was reused across `asyncio.run()` event loops, raising
+  `RuntimeError: Event loop is closed` on every LLM call after the first. The
+  session is now keyed to the running loop and rebuilt on loop change.
+- With no API key configured, the writer emits the deterministic fully-cited
+  fallback without attempting a doomed request or logging a misleading warning.
+
+### Tests
+Suite grew from 153 → **159 passing**: KG edge wiring + graph API coverage,
+index OR-recall, partial-match research discovery, no-key writer fallback, and
+cross-loop AI-session recreation.
+
 ## 1.0.3 — Live-pipeline hardening (token-limit workaround + full-link citing + anti-bot waits)
 
 ### Token-limit workaround (`core/research/context.py`)

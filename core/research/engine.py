@@ -195,9 +195,11 @@ class DeepResearch:
                 if text:
                     eids = kg.extract_and_store(text, url, eid)
                     entity_ids.extend(eids)
-                    # link the source URL to the onion host entity if present
-                    for eid_ent in eids:
-                        pass
+                    # Link the source URL node to every entity observed on that
+                    # page, and (for onion URLs) to its site node. Every edge
+                    # carries the evidence pointer (§40).
+                    if eids and url:
+                        kg.link_source(url, eids, eid)
             ans_text = "".join(answer) if isinstance(answer, list) else (answer or "")
             citation_check = store.validate_citation(
                 ans_text,

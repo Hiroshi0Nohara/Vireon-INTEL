@@ -85,6 +85,26 @@ Legend: ✅ implemented · 🔶 partial · ⬜ missing (highest-value missing it
   (copy/quote lineage, independent-representative counting, corroboration strength,
   source dependency graph), wired into research (corroboration + source_lineage in results).
 
+## Progress (batch 8) — KG runtime wiring + indexing recall
+- ✅ **KG edges now actually written during research** (§40): `core/research/engine.py`
+  calls `KnowledgeGraph.link_source()` so each selected source URL is linked to every
+  entity observed on it (`appears_in`) and, for onion URLs, to its site node
+  (`hosted_on`); every edge carries the evidence pointer. Previously the edge
+  loop was dead code (nodes only, `edges` stayed 0).
+- ✅ **Knowledge-graph surfacing API** `GET /api/graph` in `app.py` (+ OpenAPI):
+  full node/edge export, `?type=` filter, `?entity_id=` neighborhood query, 404 on
+  unknown node.
+- ✅ **Index recall fix** (`core/search/local_index.py`): FTS5 implicit-AND over
+  quoted terms silently returned nothing for partially-matching multi-term
+  queries; added an AND→OR fallback so partial matches remain candidates.
+- ✅ **Full-body extraction** (`core/research/search_sources.py`): offline FTS now
+  forwards the full indexed body (not just the highlight snippet) so fact/entity/
+  KG extraction sees the real content.
+- ✅ **AI-session cross-loop fix** (`core/ai_client.py`) + **no-key writer guard**
+  (`core/research/writer.py`): eliminated `RuntimeError: Event loop is closed` on
+  repeated LLM calls and the noisy no-key fallback warning.
+
 ## Next implementation batch
 - Live Tor field test on a real Tor+browser host.
 - CD artifacts to a GitHub Release.
+- Rust/Go edge runtime compilation (needs Rust toolchain on target).
