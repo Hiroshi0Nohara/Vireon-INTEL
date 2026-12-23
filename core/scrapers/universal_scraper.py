@@ -38,6 +38,8 @@ class MarketplaceScraper:
     def __init__(self):
         self.session = requests.Session()
         self.session.proxies.update(TOR_PROXIES)
+        # Ignore HTTP(S)_PROXY and ALL_PROXY so they cannot route around Tor.
+        self.session.trust_env = False
         
     def detect_marketplace_type(self, html_content, url):
         """Detect the type of marketplace/forum"""
@@ -190,6 +192,8 @@ class ForumScraper:
     def __init__(self):
         self.session = requests.Session()
         self.session.proxies.update(TOR_PROXIES)
+        # Ignore HTTP(S)_PROXY and ALL_PROXY so they cannot route around Tor.
+        self.session.trust_env = False
     
     def scrape_forum_posts(self, html_content, url):
         """Extract forum posts and threads"""
@@ -291,6 +295,8 @@ class ContentScraper:
     def __init__(self):
         self.session = requests.Session()
         self.session.proxies.update(TOR_PROXIES)
+        # Ignore HTTP(S)_PROXY and ALL_PROXY so they cannot route around Tor.
+        self.session.trust_env = False
         
     def scrape_with_ahmia_search(self, query, max_results=50):
         """Scrape using Ahmia search results (darkdump style)"""
@@ -383,6 +389,8 @@ class UniversalScraper:
         self.content_scraper = ContentScraper()
         self.session = requests.Session()
         self.session.proxies.update(TOR_PROXIES)
+        # Ignore HTTP(S)_PROXY and ALL_PROXY so they cannot route around Tor.
+        self.session.trust_env = False
         
     def scrape_url(self, url, scrape_type='auto'):
         """Universal scraping method with automatic type detection"""
