@@ -258,6 +258,22 @@
                     <i class="fas fa-tools"></i>
                     Tools
                 </a>
+                <a href="#research" class="nav-link">
+                    <i class="fas fa-graduation-cap"></i>
+                    Deep Research
+                </a>
+                <a href="#index" class="nav-link">
+                    <i class="fas fa-database"></i>
+                    Search Index
+                </a>
+                <a href="#monitoring" class="nav-link">
+                    <i class="fas fa-bell"></i>
+                    Monitoring
+                </a>
+                <a href="#ioc" class="nav-link">
+                    <i class="fas fa-shield-halved"></i>
+                    IOC Analyzer
+                </a>
                 <a href="#settings" class="nav-link">
                     <i class="fas fa-cog"></i>
                     Settings
@@ -622,6 +638,134 @@
             </div>
         </section>
         
+        <!-- Deep Research Section (Perplexity-style answer engine) -->
+        <section id="research" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-graduation-cap"></i> Deep Research</h2>
+                <p>Ask a question and get a synthesized, cited answer across the onion web</p>
+            </div>
+            <div class="panel" style="text-align:center;">
+                <h3 style="font-size:1.4rem;margin-bottom:10px;">What do you want to research?</h3>
+                <form id="researchForm" class="investigation-form">
+                    <input type="text" id="researchQuery" placeholder="e.g. Which bitcoin mixers are most anonymous? What do people say about X marketplace?" style="font-size:1.05rem;padding:14px;">
+                    <button type="submit" class="btn btn-primary">Research</button>
+                </form>
+                <div style="margin-top:8px;font-size:0.85rem;opacity:0.7;">
+                    Mode:
+                    <select id="researchMode" style="padding:4px;">
+                        <option value="balanced">Balanced</option>
+                        <option value="speed">Speed</option>
+                        <option value="quality">Deep / Quality</option>
+                    </select>
+                </div>
+            </div>
+            <div class="panel">
+                <h3><i class="fas fa-list"></i> Sources Found</h3>
+                <div id="researchProgress" style="margin-bottom:8px;"></div>
+                <div id="researchSources" class="activity-list">
+                    <p style="opacity:0.6;">Sources will appear here.</p>
+                </div>
+            </div>
+            <div class="panel">
+                <h3><i class="fas fa-file-lines"></i> Synthesized Answer</h3>
+                <div id="researchAnswer" class="activity-list" style="white-space:pre-wrap;">
+                    <p style="opacity:0.6;">Run a research query to generate an answer.</p>
+                </div>
+            </div>
+            <div class="panel">
+                <h3><i class="fas fa-clock"></i> Recent Research</h3>
+                <div id="researchHistory" class="activity-list">
+                    <p style="opacity:0.6;">No research yet.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Search Index Section -->
+        <section id="index" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-database"></i> Search Index</h2>
+                <p>Full-text search over content you've already collected (offline)</p>
+            </div>
+            <div class="panel">
+                <h3>Search Collected Content</h3>
+                <form id="localSearchForm" class="investigation-form">
+                    <input type="text" id="localSearchInput" placeholder="Search your collected data... (e.g. bitcoin, credentials, phishing)">
+                    <button type="submit" class="btn btn-primary">Search Index</button>
+                </form>
+                <div style="display:flex;gap:20px;margin-top:12px;">
+                    <div><strong id="indexDocCount">0</strong> Indexed Documents</div>
+                    <div><strong id="seedCount">0</strong> Onion Seeds</div>
+                </div>
+            </div>
+            <div class="panel">
+                <h3>Search Results</h3>
+                <div id="localSearchResults" class="activity-list">
+                    <p style="opacity:0.6;">Run a search to see results here.</p>
+                </div>
+            </div>
+            <div class="panel">
+                <h3>Seed Directory</h3>
+                <div style="display:flex;gap:10px;margin-bottom:10px;">
+                    <button type="button" class="btn btn-primary" id="loadSeedsBtn">Load Bundled Seed List</button>
+                    <button type="button" class="btn btn-secondary" id="refreshDirectoryBtn">Refresh Directory</button>
+                </div>
+                <div id="directoryList" class="activity-list">
+                    <p style="opacity:0.6;">No sites loaded yet.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Monitoring Section -->
+        <section id="monitoring" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-bell"></i> Continuous Monitoring</h2>
+                <p>Watch collected content for keywords and get alerts when matches appear</p>
+            </div>
+            <div class="panel">
+                <h3>Monitored Keywords</h3>
+                <form id="monitorForm" class="investigation-form">
+                    <input type="text" id="monitorKeyword" placeholder="Keyword to monitor (e.g. 'bitcoin mixer', 'carding')">
+                    <button type="submit" class="btn btn-primary">Add Keyword</button>
+                </form>
+                <div id="monitorKeywords" class="activity-list" style="margin-top:10px;">
+                    <p style="opacity:0.6;">No keywords monitored yet.</p>
+                </div>
+                <div style="margin-top:10px;">
+                    <button type="button" class="btn btn-secondary" id="runScanBtn">Run Scan Now</button>
+                </div>
+            </div>
+            <div class="panel">
+                <h3>Alerts</h3>
+                <div id="monitorAlerts" class="activity-list">
+                    <p style="opacity:0.6;">No alerts yet.</p>
+                </div>
+                <div style="margin-top:10px;">
+                    <button type="button" class="btn btn-secondary" id="markReadBtn">Mark All Read</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- IOC Analyzer Section -->
+        <section id="ioc" class="section">
+            <div class="section-header">
+                <h2><i class="fas fa-shield-halved"></i> IOC Analyzer</h2>
+                <p>Extract Indicators of Compromise from any text</p>
+            </div>
+            <div class="panel">
+                <h3>Input Content</h3>
+                <textarea id="iocInput" rows="8" style="width:100%;" placeholder="Paste scraped content, a forum post, or any text to extract indicators..."></textarea>
+                <div style="margin-top:10px;">
+                    <button type="button" class="btn btn-primary" id="extractIocsBtn">Extract Indicators</button>
+                </div>
+            </div>
+            <div class="panel">
+                <h3>Extracted Indicators</h3>
+                <div id="iocResults" class="activity-list">
+                    <p style="opacity:0.6;">Run an extraction to see indicators here.</p>
+                </div>
+            </div>
+        </section>
+
         <!-- Settings Section -->
         <section id="settings" class="section">
             <div class="section-header">
@@ -631,6 +775,7 @@
             <div class="settings-tabs">
                 <button class="tab-btn active" data-tab="ai-config">AI Configuration</button>
                 <button class="tab-btn" data-tab="tor-config">Tor Settings</button>
+                <button class="tab-btn" data-tab="license-config">License</button>
                 <button class="tab-btn" data-tab="general-config">General</button>
             </div>
             
@@ -694,6 +839,21 @@
                     <label for="maxResults">Maximum results per investigation</label>
                     <input type="number" id="maxResults" class="form-control" value="50" min="1" max="500">
                 </div>
+            </div>
+
+            <!-- License Configuration Tab -->
+            <div class="tab-content" id="license-config">
+                <h3>License</h3>
+                <div id="licenseStatus" class="activity-list">
+                    <p style="opacity:0.6;">Checking license...</p>
+                </div>
+                <form id="licenseForm" class="config-form">
+                    <div class="form-group">
+                        <label for="licenseKeyInput">License Key</label>
+                        <input type="text" id="licenseKeyInput" class="form-control" placeholder="Paste your Vireon-INTEL license key">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Activate License</button>
+                </form>
             </div>
         </section>
         

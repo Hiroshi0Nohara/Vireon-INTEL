@@ -1,0 +1,21 @@
+[Unit]
+Description=Vireon-INTEL - AI-Powered Dark Web OSINT Tool Suite
+After=network.target
+
+[Service]
+Type=simple
+User=vireon
+WorkingDirectory=/opt/vireon-intel
+Environment="PATH=/opt/vireon-intel/.venv/bin"
+# Operator-supplied keys (never shipped):
+# Environment="OPENROUTER_API_KEY=..."
+# Environment="OPENAI_API_KEY=..."
+# Environment="ANTHROPIC_API_KEY=..."
+# Environment="GOOGLE_API_KEY=..."
+# Environment="VIREON_LICENSE_SECRET=..."
+ExecStart=/opt/vireon-intel/.venv/bin/gunicorn --config /opt/vireon-intel/deploy/gunicorn.conf.py app:create_app
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -29,26 +29,14 @@ class DatabaseManager:
     
     async def init_database(self):
         """
-        Initialize database with required tables
+        Initialize database with required tables.
+
+        Delegates to the idempotent synchronous initializer so a DatabaseManager
+        instance and the app factory produce the identical full schema.
         """
-        print(f"🗄️ Initializing database: {self.db_path}")
-        
-        async with aiosqlite.connect(self.db_path) as db:
-            # Enable foreign keys
-            await db.execute("PRAGMA foreign_keys = ON")
-            
-            # Create tables
-            await self.create_investigations_table(db)
-            await self.create_crawl_results_table(db)
-            await self.create_ai_configs_table(db)
-            await self.create_keyword_alerts_table(db)
-            await self.create_forum_posts_table(db)
-            await self.create_link_verifications_table(db)
-            await self.create_email_extractions_table(db)
-            await self.create_screenshots_table(db)
-            
-            await db.commit()
-            print("✅ Database initialized successfully")
+        import asyncio
+        await asyncio.to_thread(init_db_sync, self.db_path)
+        print(f"🗄️ Database initialized: {self.db_path}")
     
     async def create_investigations_table(self, db: aiosqlite.Connection):
         """Create investigations table"""
@@ -108,7 +96,7 @@ class DatabaseManager:
         ''')
         
         # Insert default configuration
-        default_api_key = getattr(self.config, 'OPENROUTER_API_KEY', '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')
+        default_api_key = getattr(self.config, 'OPENROUTER_API_KEY', '')
         await db.execute('''
             INSERT OR IGNORE INTO ai_configs (provider, model_name, base_url, api_key)
             VALUES ('openrouter', 'deepseek/deepseek-r1-0528:free', 'https://openrouter.ai/api/v1', ?)
@@ -228,12 +216,211 @@ def get_db() -> sqlite3.Connection:
     db.row_factory = sqlite3.Row  # Enable named access to columns
     return db
 
+
+    async def create_onion_sites_table(self, db):
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS onion_sites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL UNIQUE, name TEXT, category TEXT,
+                source TEXT, status TEXT DEFAULT 'unknown',
+                description TEXT, added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_checked TIMESTAMP
+            )""")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_onion_sites_url ON onion_sites(url)")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_onion_sites_category ON onion_sites(category)")
+
+    async def create_documents_index(self, db):
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL UNIQUE, title TEXT, body TEXT, category TEXT,
+                content_hash TEXT, source TEXT, fetched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_documents_url ON documents(url)")
+        await db.execute("""
+            CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
+                title, body, url, content='documents', content_rowid='id')""")
+        await db.execute("""
+            CREATE TRIGGER IF NOT EXISTS documents_ai AFTER INSERT ON documents BEGIN
+                INSERT INTO docs_fts(rowid, title, body, url) VALUES (new.id, new.title, new.body, new.url); END""")
+        await db.execute("""
+            CREATE TRIGGER IF NOT EXISTS documents_ad AFTER DELETE ON documents BEGIN
+                INSERT INTO docs_fts(docs_fts, rowid, title, body, url) VALUES('delete', old.id, old.title, old.body, old.url); END""")
+        await db.execute("""
+            CREATE TRIGGER IF NOT EXISTS documents_au AFTER UPDATE ON documents BEGIN
+                INSERT INTO docs_fts(docs_fts, rowid, title, body, url) VALUES('delete', old.id, old.title, old.body, old.url);
+                INSERT INTO docs_fts(rowid, title, body, url) VALUES (new.id, new.title, new.body, new.url); END""")
+
+    async def create_analysis_results_table(self, db):
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS analysis_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, analysis_type TEXT,
+                threat_level TEXT, categories TEXT, entities TEXT, findings TEXT,
+                analysis_json TEXT, analysis_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_analysis_results_url ON analysis_results(url)")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_analysis_results_time ON analysis_results(analysis_timestamp)")
+
+    async def create_monitor_tables(self, db):
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS monitor_keywords (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, keyword TEXT NOT NULL,
+                category TEXT DEFAULT 'general', enabled BOOLEAN DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_monitor_keywords_keyword ON monitor_keywords(keyword)")
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, keyword TEXT NOT NULL, url TEXT,
+                title TEXT, snippet TEXT, severity TEXT DEFAULT 'info',
+                status TEXT DEFAULT 'new', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_alerts_keyword ON alerts(keyword)")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status)")
+
+    async def create_license_table(self, db):
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS license_info (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, licensee TEXT, edition TEXT,
+                seats INTEGER, machine_fingerprint TEXT,
+                issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, valid_until TIMESTAMP,
+                is_active BOOLEAN DEFAULT 1)""")
+
 async def init_database():
     """
-    Initialize database (async version)
+    Initialize database (async version).
+
+    Delegates to the synchronous, idempotent schema initializer so both the
+    async entry point (main.py) and the Flask app factory produce an identical
+    schema regardless of how the process is launched.
     """
-    db_manager = DatabaseManager()
-    await db_manager.init_database()
+    import asyncio
+    await asyncio.to_thread(init_db_sync)
+
+
+_SCHEMA_STATEMENTS = [
+    """CREATE TABLE IF NOT EXISTS investigations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT NOT NULL, refined_query TEXT,
+        status TEXT DEFAULT 'pending', results_count INTEGER DEFAULT 0, summary TEXT,
+        report_path TEXT, error_message TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        completed_at TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS crawl_results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, investigation_id INTEGER, url TEXT NOT NULL,
+        title TEXT, description TEXT, content TEXT, metadata TEXT, emails TEXT, links TEXT,
+        link_status TEXT DEFAULT 'unknown', screenshot_path TEXT, content_hash TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (investigation_id) REFERENCES investigations (id))""",
+    "CREATE INDEX IF NOT EXISTS idx_crawl_results_investigation ON crawl_results(investigation_id)",
+    "CREATE INDEX IF NOT EXISTS idx_crawl_results_url ON crawl_results(url)",
+    "CREATE INDEX IF NOT EXISTS idx_crawl_results_status ON crawl_results(link_status)",
+    """CREATE TABLE IF NOT EXISTS ai_configs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, model_name TEXT NOT NULL,
+        base_url TEXT NOT NULL, api_key TEXT, is_active BOOLEAN DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS keyword_alerts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, keyword TEXT NOT NULL, url TEXT NOT NULL,
+        title TEXT, content_snippet TEXT, first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP, alert_count INTEGER DEFAULT 1,
+        is_active BOOLEAN DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS forum_posts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, investigation_id INTEGER, forum_url TEXT NOT NULL,
+        thread_title TEXT, post_title TEXT, author TEXT, content TEXT, post_date TIMESTAMP,
+        post_url TEXT, thread_url TEXT, replies_count INTEGER DEFAULT 0, views_count INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (investigation_id) REFERENCES investigations (id))""",
+    """CREATE TABLE IF NOT EXISTS link_verifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, status TEXT NOT NULL,
+        status_code INTEGER, response_time REAL, headers TEXT, security_analysis TEXT,
+        content_analysis TEXT, verified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS email_extractions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, investigation_id INTEGER, url TEXT NOT NULL,
+        email TEXT NOT NULL, context TEXT, extraction_method TEXT, is_valid BOOLEAN DEFAULT 1,
+        domain TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (investigation_id) REFERENCES investigations (id))""",
+    """CREATE TABLE IF NOT EXISTS screenshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, investigation_id INTEGER, url TEXT NOT NULL,
+        screenshot_path TEXT NOT NULL, thumbnail_path TEXT, file_size INTEGER, width INTEGER,
+        height INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (investigation_id) REFERENCES investigations (id))""",
+    """CREATE TABLE IF NOT EXISTS onion_sites (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL UNIQUE, name TEXT, category TEXT,
+        source TEXT, status TEXT DEFAULT 'unknown', description TEXT,
+        added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_checked TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL UNIQUE, title TEXT, body TEXT,
+        category TEXT, content_hash TEXT, source TEXT, fetched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
+        title, body, url, content='documents', content_rowid='id')""",
+    """CREATE TRIGGER IF NOT EXISTS documents_ai AFTER INSERT ON documents BEGIN
+        INSERT INTO docs_fts(rowid, title, body, url) VALUES (new.id, new.title, new.body, new.url); END""",
+    """CREATE TRIGGER IF NOT EXISTS documents_ad AFTER DELETE ON documents BEGIN
+        INSERT INTO docs_fts(docs_fts, rowid, title, body, url) VALUES('delete', old.id, old.title, old.body, old.url); END""",
+    """CREATE TRIGGER IF NOT EXISTS documents_au AFTER UPDATE ON documents BEGIN
+        INSERT INTO docs_fts(docs_fts, rowid, title, body, url) VALUES('delete', old.id, old.title, old.body, old.url);
+        INSERT INTO docs_fts(rowid, title, body, url) VALUES (new.id, new.title, new.body, new.url); END""",
+    """CREATE TABLE IF NOT EXISTS analysis_results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, analysis_type TEXT, threat_level TEXT,
+        categories TEXT, entities TEXT, findings TEXT, analysis_json TEXT,
+        analysis_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS monitor_keywords (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, keyword TEXT NOT NULL, category TEXT DEFAULT 'general',
+        enabled BOOLEAN DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS alerts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, keyword TEXT NOT NULL, url TEXT, title TEXT,
+        snippet TEXT, severity TEXT DEFAULT 'info', status TEXT DEFAULT 'new',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""",
+    """CREATE TABLE IF NOT EXISTS license_info (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, licensee TEXT, edition TEXT, seats INTEGER,
+        machine_fingerprint TEXT, issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        valid_until TIMESTAMP, is_active BOOLEAN DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS research_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        query TEXT NOT NULL,
+        standalone TEXT,
+        classification TEXT,
+        sources TEXT,
+        answer TEXT,
+        candidate_count INTEGER DEFAULT 0,
+        elapsed_ms INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_research_history_query ON research_history(query)",
+    "CREATE INDEX IF NOT EXISTS idx_research_history_time ON research_history(created_at)",
+    """CREATE TABLE IF NOT EXISTS page_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        url TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        title TEXT,
+        observed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        first_seen TIMESTAMP,
+        last_seen TIMESTAMP,
+        change_type TEXT DEFAULT 'new',
+        UNIQUE(url, content_hash)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_page_versions_url ON page_versions(url)",
+    "CREATE INDEX IF NOT EXISTS idx_page_versions_hash ON page_versions(content_hash)",
+]
+
+
+def init_db_sync(db_path=None):
+    """Create the application database schema synchronously. Idempotent."""
+    import logging
+    config = Config()
+    path = db_path or config.DATABASE_PATH
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with sqlite3.connect(path) as db:
+            db.execute("PRAGMA foreign_keys = ON")
+            for stmt in _SCHEMA_STATEMENTS:
+                db.execute(stmt)
+            default_key = getattr(config, 'OPENROUTER_API_KEY', '')
+            db.execute(
+                """INSERT OR IGNORE INTO ai_configs (provider, model_name, base_url, api_key)
+                   VALUES ('openrouter', 'deepseek/deepseek-r1-0528:free', 'https://openrouter.ai/api/v1', ?)""",
+                (default_key,))
+            db.commit()
+        return True
+    except Exception as exc:
+        logging.getLogger(__name__).error("Database init failed: %s", exc)
+        return False
+
 
 class DatabaseQueries:
     """

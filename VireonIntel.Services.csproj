@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AssemblyName>VireonIntel.Services</AssemblyName>
+    <RootNamespace>VireonIntel</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Vireon-INTEL service layer</Description>
+    <Version>1.0.2</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Services/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="VireonIntel.Models.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Net.Http.Json" Version="8.0.0" />
+  </ItemGroup>
+</Project>

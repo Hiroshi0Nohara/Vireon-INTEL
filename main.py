@@ -148,6 +148,17 @@ async def main():
         type=str,
         help='Output filename for reports'
     )
+    parser.add_argument(
+        '--research',
+        action='store_true',
+        help='Run the deep-research engine (Perplexity-style cited answer) instead of a basic investigation'
+    )
+    parser.add_argument(
+        '--max-context',
+        type=int,
+        default=6000,
+        help='Max context tokens for the research engine (default: 6000)'
+    )
 
     args = parser.parse_args()
 
@@ -170,6 +181,33 @@ async def main():
         logger.info(f"🔍 Starting CLI investigation: {args.query}")
         logger.info(f"🤖 Using AI model: {args.model}")
         logger.info(f"🧵 Using {args.threads} threads")
+
+        # Deep-research mode: run the full Perplexity-style pipeline.
+        if args.research:
+            try:
+                from core.ai_client import AIClient
+                from core.research.engine import DeepResearch
+                ai_client = AIClient()
+                dr = DeepResearch(ai_client=ai_client, include_live=False)
+                logger.info("🧠 Running deep-research engine (classify -> gather -> budget -> cite)...")
+                result = dr.research(args.query, mode="balanced",
+                                     max_context_tokens=args.max_context)
+                print("\n" + "=" * 60)
+                print("ANSWER")
+                print("=" * 60)
+                ans = result["answer"]
+                print(ans if isinstance(ans, str) else "".join(ans))
+                print("\n" + "=" * 60)
+                print(f"SOURCES ({len(result.get('sources', []))})")
+                print("=" * 60)
+                for i, s in enumerate(result.get("sources", []), start=1):
+                    print(f"{i}. {s.get('title')} — {s.get('url')}")
+                logger.info(f"✅ Deep research complete ({result.get('candidate_count', 0)} candidates, "
+                            f"{len(result.get('sources', []))} cited sources)")
+                return
+            except Exception as e:
+                logger.error(f"Deep research failed: {e}")
+                sys.exit(1)
 
         # Perform search and analysis
         try:

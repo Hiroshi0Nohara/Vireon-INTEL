@@ -216,5 +216,39 @@ geckodriver.log
 # Large data files
 *.csv
 *.json
+!api/openapi.json
+!requirements.lock.txt
+!THIRD_PARTY_MANIFEST.json
+!sbom.json
+!schemas/
 !small_example.json
 !sample_data.json
+
+# ---------------------------------------------------------------------------
+# Vireon-INTEL runtime / build artifacts
+# ---------------------------------------------------------------------------
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+data/*.db
+data/*.sqlite*
+reports/*
+!reports/.gitkeep
+screenshots/*
+!screenshots/.gitkeep
+logs/*
+!logs/.gitkeep
+log/*.txt
+temp/
+*.log
+.env
+.env.*
+dist/
+native/*.so
+native/*.dll
+native/*.dylib
+bin/
+obj/
+data/dread_checkpoints/

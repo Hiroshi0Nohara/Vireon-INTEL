@@ -12,6 +12,7 @@ from datetime import datetime
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse
 import warnings
+from typing import List, Dict, Any, Optional
 warnings.filterwarnings("ignore")
 
 # Optional imports with graceful fallback
@@ -206,6 +207,21 @@ class ContentAnalyzer:
             print(f"Content analysis error: {e}")
         
         return analysis
+
+    def count_keyword_occurrences(self, text: str, keywords: List[str]) -> Dict[str, int]:
+        """Count occurrences of each keyword in text (Darkweb-data-Crawler technique).
+
+        darkweb-data-crawler fetches each found .onion page and counts how many
+        times the search keyword appears. This exposes the same signal for a list
+        of keywords. Case-insensitive; returns {keyword: count}.
+        """
+        lower = (text or "").lower()
+        out = {}
+        for kw in keywords:
+            kwl = kw.lower()
+            if kwl:
+                out[kw] = lower.count(kwl)
+        return out
 
 class SecurityAnalyzer:
     """Security analysis inspired by OnionScan"""

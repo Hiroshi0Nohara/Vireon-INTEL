@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <AssemblyName>VireonIntel.Desktop</AssemblyName>
+    <RootNamespace>VireonIntel</RootNamespace>
+    <Description>Vireon-INTEL desktop client (WPF)</Description>
+    <Version>1.0.2</Version>
+    <ApplicationIcon />
+  </PropertyGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml" />
+    <Page Include="MainWindow.xaml" />
+    <Page Include="Views/ResultsWindow.xaml" />
+    <Page Include="Views/SettingsWindow.xaml" />
+    <Compile Include="App.xaml.cs" />
+    <Compile Include="MainWindow.xaml.cs" />
+    <Compile Include="Views/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="VireonIntel.Models.csproj" />
+    <ProjectReference Include="VireonIntel.Services.csproj" />
+  </ItemGroup>
+</Project>

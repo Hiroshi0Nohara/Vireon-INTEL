@@ -54,19 +54,35 @@ class AhmiaSearch:
                     html = await response.text()
                     soup = BeautifulSoup(html, 'html.parser')
                     
-                    # Find search results
+                    # Find search results. Cross-verified against OnionSearch:
+                    # Ahmia renders each result as <li class=result><h4><a href=redirect_url...>.
                     result_items = soup.find_all('li', class_='result')
                     
                     for item in result_items[:max_results]:
                         try:
                             title_elem = item.find('h4')
-                            link_elem = item.find('cite')
                             desc_elem = item.find('p')
-                            
-                            if title_elem and link_elem:
+                            url = ''
+                            # Prefer the OnionSearch-verified redirect_url extraction.
+                            a = item.find('a', href=True)
+                            if a:
+                                href = a['href']
+                                if 'redirect_url=' in href:
+                                    try:
+                                        from urllib.parse import unquote
+                                        url = unquote(href.split('redirect_url=')[1])
+                                    except Exception:
+                                        url = href.split('redirect_url=')[1]
+                                else:
+                                    url = href
+                            # Fallback: cite element text (visible onion URL).
+                            if not url:
+                                link_elem = item.find('cite')
+                                url = link_elem.get_text().strip() if link_elem else ''
+                            if title_elem and url:
                                 result = {
                                     'title': title_elem.get_text().strip(),
-                                    'url': link_elem.get_text().strip(),
+                                    'url': url,
                                     'description': desc_elem.get_text().strip() if desc_elem else '',
                                     'source': 'ahmia',
                                     'query': query,
@@ -485,7 +501,7 @@ class AhmiaSearch:
             'average_results_per_search': total_results / total_searches if total_searches > 0 else 0,
             'cache_size': total_searches
         }
-async def get_session(self):
+    async def get_session(self):
         """Get aiohttp session"""
         if self.session is None or self.session.closed:
             timeout = aiohttp.ClientTimeout(total=30)

@@ -73,10 +73,16 @@ class BaseCrawler(ABC):
             self.session = None
     
     async def rate_limit(self):
-        """Implement rate limiting"""
-        elapsed = time.time() - self.last_request_time
-        if elapsed < self.min_delay:
-            await asyncio.sleep(self.min_delay - elapsed)
+        """Implement rate limiting (cross-verified adaptive pacing, midnight_sea)."""
+        # Random delay within an adaptive window (not a fixed interval) so the
+        # request cadence is not machine-gun regular.
+        try:
+            from core.crawlers.pacing import get_pacer
+            return await get_pacer(min_delay=self.min_delay).pace()
+        except Exception:
+            elapsed = time.time() - self.last_request_time
+            if elapsed < self.min_delay:
+                await asyncio.sleep(self.min_delay - elapsed)
         self.last_request_time = time.time()
     
     async def fetch_page(self, url: str, retries: int = 0) -> Optional[Dict[str, Any]]:

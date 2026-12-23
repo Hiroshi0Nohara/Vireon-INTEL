@@ -65,6 +65,29 @@ class VireonIntel {
                 this.saveAIConfig();
             });
         }
+        // Local search / seeds
+        const lsf = document.getElementById('localSearchForm');
+        if (lsf) lsf.addEventListener('submit', e => { e.preventDefault(); this.localSearch(); });
+        const lsb = document.getElementById('loadSeedsBtn');
+        if (lsb) lsb.addEventListener('click', () => this.loadSeeds());
+        const rdb = document.getElementById('refreshDirectoryBtn');
+        if (rdb) rdb.addEventListener('click', () => this.loadDirectory());
+        // Monitoring
+        const mf = document.getElementById('monitorForm');
+        if (mf) mf.addEventListener('submit', e => { e.preventDefault(); this.addMonitorKeyword(); });
+        const rsb = document.getElementById('runScanBtn');
+        if (rsb) rsb.addEventListener('click', () => this.runMonitorScan());
+        const mrb = document.getElementById('markReadBtn');
+        if (mrb) mrb.addEventListener('click', () => this.markAlertsRead());
+        // IOC
+        const iocb = document.getElementById('extractIocsBtn');
+        if (iocb) iocb.addEventListener('click', () => this.extractIocs());
+        // License
+        const lf = document.getElementById('licenseForm');
+        if (lf) lf.addEventListener('submit', e => { e.preventDefault(); this.activateLicense(); });
+        // Deep research
+        const rsf = document.getElementById('researchForm');
+        if (rsf) rsf.addEventListener('submit', e => { e.preventDefault(); this.runResearch(); });
         
         // Settings tabs
         document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -115,7 +138,13 @@ class VireonIntel {
                 this.loadRecentActivity(),
                 this.loadInvestigations(),
                 this.loadAIConfig(),
-                this.loadToolStatus()
+                this.loadToolStatus(),
+                this.loadLocalStats(),
+                this.loadDirectory(),
+                this.loadMonitorKeywords(),
+                this.loadMonitorAlerts(),
+                this.loadLicenseStatus(),
+                this.loadResearchHistory()
             ]);
         } catch (error) {
             console.error('Error loading initial data:', error);
@@ -1044,6 +1073,200 @@ class VireonIntel {
             const minutes = Math.floor(diffMinutes % 60);
             return `${hours}h ${minutes}m`;
         }
+    }
+
+    async loadLocalStats() {
+        try { const d = await (await fetch('/api/local/stats')).json();
+              const el=document.getElementById('indexDocCount'); if(el) el.textContent=d.documents||0;
+        } catch(e){ console.error(e); }
+    }
+    async localSearch() {
+        const q=document.getElementById('localSearchInput').value.trim();
+        const c=document.getElementById('localSearchResults');
+        if(!q){ c.innerHTML='<p style="opacity:.6;">Enter a search term.</p>'; return; }
+        c.innerHTML='<p style="opacity:.6;">Searching...</p>';
+        try {
+            const d=await (await fetch('/api/local/search?q='+encodeURIComponent(q))).json();
+            if(!d.results||!d.results.length){ c.innerHTML='<p style="opacity:.6;">No results.</p>'; return; }
+            c.innerHTML=d.results.slice(0,20).map(r=>`<div class="activity-item"><strong>${r.title||r.url}</strong><div style="font-size:.85rem;opacity:.8;">${r.url}</div><p style="font-size:.9rem;">${r.snippet||''}</p>${r.category?`<span class="badge">${r.category}</span>`:''}</div>`).join('');
+        } catch(e){ c.innerHTML='<p style="color:var(--danger-color);">Search failed.</p>'; }
+    }
+    async loadSeeds() {
+        try { const d=await (await fetch('/api/seed/load',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+              this.showNotification(`Seed list loaded: ${d.total_sites} .onion sites`,'success');
+              const el=document.getElementById('seedCount'); if(el) el.textContent=d.total_sites||0; this.loadDirectory();
+        } catch(e){ this.showNotification('Failed to load seed list','error'); }
+    }
+    async loadDirectory() {
+        try {
+            const d=await (await fetch('/api/directory?limit=100')).json();
+            const c=document.getElementById('directoryList');
+            const el=document.getElementById('seedCount'); if(el) el.textContent=d.total||0;
+            if(!d.sites||!d.sites.length){ c.innerHTML='<p style="opacity:.6;">No sites loaded yet.</p>'; return; }
+            c.innerHTML=d.sites.slice(0,50).map(s=>`<div class="activity-item"><strong>${s.name||s.url}</strong><div style="font-size:.85rem;opacity:.8;">${s.url}</div><div style="margin-top:5px;"><span class="badge">${s.category}</span></div></div>`).join('');
+        } catch(e){ console.error(e); }
+    }
+    async loadMonitorKeywords() {
+        try {
+            const d=await (await fetch('/api/monitor/keywords')).json();
+            const c=document.getElementById('monitorKeywords');
+            if(!d.keywords||!d.keywords.length){ c.innerHTML='<p style="opacity:.6;">No keywords monitored yet.</p>'; return; }
+            c.innerHTML=d.keywords.map(k=>`<div class="activity-item" style="display:flex;justify-content:space-between;align-items:center;"><span><strong>${k.keyword}</strong> <span class="badge">${k.category}</span></span><button class="btn btn-secondary btn-sm" data-del="${k.keyword}">Remove</button></div>`).join('');
+            c.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{await fetch('/api/monitor/keywords',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'remove',keyword:b.dataset.del})});this.loadMonitorKeywords();}));
+        } catch(e){ console.error(e); }
+    }
+    async addMonitorKeyword() {
+        const kw=document.getElementById('monitorKeyword').value.trim(); if(!kw) return;
+        await fetch('/api/monitor/keywords',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keyword:kw,category:'general'})});
+        document.getElementById('monitorKeyword').value=''; this.loadMonitorKeywords(); this.showNotification(`Monitoring "${kw}"`,'success');
+    }
+    async runMonitorScan(){ await fetch('/api/monitor/scan',{method:'POST'}); this.loadMonitorAlerts(); this.showNotification('Scan complete','success'); }
+    async loadMonitorAlerts() {
+        try {
+            const d=await (await fetch('/api/monitor/alerts?limit=50')).json();
+            const c=document.getElementById('monitorAlerts');
+            if(!d.alerts||!d.alerts.length){ c.innerHTML='<p style="opacity:.6;">No alerts yet.</p>'; return; }
+            c.innerHTML=d.alerts.map(a=>`<div class="activity-item"><span class="badge">${a.severity}</span> <strong>${a.keyword}</strong><div style="font-size:.85rem;opacity:.8;">${a.url||''}</div><p style="font-size:.9rem;">${a.snippet||''}</p><div style="font-size:.8rem;opacity:.6;">${a.created_at} · ${a.status}</div></div>`).join('');
+        } catch(e){ console.error(e); }
+    }
+    async markAlertsRead(){ await fetch('/api/monitor/alerts/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'read'})}); this.loadMonitorAlerts(); }
+    async extractIocs() {
+        const t=document.getElementById('iocInput').value.trim();
+        const c=document.getElementById('iocResults');
+        if(!t){ c.innerHTML='<p style="opacity:.6;">Paste content to extract indicators.</p>'; return; }
+        c.innerHTML='<p style="opacity:.6;">Extracting...</p>';
+        try {
+            const d=await (await fetch('/api/analyze/iocs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})})).json();
+            const iocs=d.iocs||{}, sec=[];
+            const labels={emails:'📧 Emails',bitcoin:'₿ Bitcoin',ethereum:'⬡ Ethereum',monero:'◈ Monero',onion:'🧅 .onion Links',url:'🔗 URLs',ipv4:'🖧 IPv4',ipv6:'🖧 IPv6',phone:'📞 Phones',telegram:'💬 Telegram',wickr:'💬 Wickr',credit_card:'💳 Credit Cards'};
+            for(const k of Object.keys(labels)){ const it=iocs[k]||[]; if(it.length) sec.push(`<p><strong>${labels[k]} (${it.length})</strong></p><ul>${it.slice(0,40).map(i=>`<li style="word-break:break-all;">${i}</li>`).join('')}</ul>`); }
+            if(iocs.hashes){ for(const [hk,hl] of Object.entries(iocs.hashes)){ if(hl.length) sec.push(`<p><strong>🔒 ${hk.toUpperCase()} (${hl.length})</strong></p><ul>${hl.slice(0,20).map(i=>`<li style="word-break:break-all;">${i}</li>`).join('')}</ul>`); } }
+            c.innerHTML=sec.length?sec.join(''):'<p style="opacity:.6;">No indicators found.</p>';
+        } catch(e){ c.innerHTML='<p style="color:var(--danger-color);">Extraction failed.</p>'; }
+    }
+    async loadLicenseStatus() {
+        try {
+            const d=await (await fetch('/api/license/status')).json();
+            const c=document.getElementById('licenseStatus'); if(!c) return;
+            if(d.licensed) c.innerHTML=`<div class="activity-item"><span class="badge" style="background:var(--success-color);">Licensed</span><strong>${d.edition||'Unknown'}</strong><div style="font-size:.9rem;">Licensee: ${d.licensee||'N/A'}</div><div style="font-size:.9rem;">Seats: ${d.seats||1}</div>${d.valid_until?`<div style="font-size:.85rem;opacity:.7;">Valid until ${d.valid_until}</div>`:''}</div>`;
+            else c.innerHTML=`<div class="activity-item"><span class="badge" style="background:var(--warning-color);">Not Licensed</span><p style="opacity:.8;">Enter your license key to activate this installation.</p></div>`;
+        } catch(e){ console.error(e); }
+    }
+    async activateLicense() {
+        const key=document.getElementById('licenseKeyInput').value.trim(); if(!key) return;
+        try { const d=await (await fetch('/api/license/activate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key})})).json();
+              this.showNotification(d.message||'License result', d.success?'success':'error'); this.loadLicenseStatus();
+        } catch(e){ this.showNotification('Activation failed','error'); }
+    }
+
+    // ------------------------------------------------------------------
+    // Deep research (Perplexity-style)
+    // ------------------------------------------------------------------
+    async runResearch() {
+        const q=document.getElementById('researchQuery').value.trim();
+        const mode=document.getElementById('researchMode').value;
+        const srcBox=document.getElementById('researchSources');
+        const ansBox=document.getElementById('researchAnswer');
+        if(!q){ ansBox.innerHTML='<p style="opacity:.6;">Enter a research question.</p>'; return; }
+        srcBox.innerHTML='<p style="opacity:.6;">Searching sources...</p>';
+        ansBox.innerHTML='<p style="opacity:.6;">Synthesizing answer...</p>';
+        this._mdSourceMap = null; // reset per query
+        try {
+            // SSE streaming
+            const res=await fetch('/api/research/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,mode})});
+            if(!res.ok || !res.body){ await this.runResearchPlain(q,mode); return; }
+            const reader=res.body.getReader();
+            const dec=new TextDecoder(); let buf='';
+            let answer=''; let sources=[];
+            const srcByUrl={};
+            for(;;){
+                const {done,value}=await reader.read(); if(done) break;
+                buf+=dec.decode(value,{stream:true});
+                let idx;
+                while((idx=buf.indexOf('\n\n'))>=0){
+                    const evt=buf.slice(0,idx); buf=buf.slice(idx+2);
+                    if(evt.startsWith('data:')){
+                        try{
+                            const d=JSON.parse(evt.slice(5).trim());
+                            if(d.type==='sources'){ sources=d.data||[];
+                                srcBox.innerHTML=sources.map((s,i)=>`<div id="source${i+1}" class="activity-item" style="font-size:.9rem;scroll-margin-top:60px;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+                            } else if(d.type==='chunk'){ answer+=d.data; ansBox.innerHTML=this._renderMarkdown(answer)+'<span class="caret"></span>'; }
+                            else if(d.type==='done'){ }
+                            else {
+                                // Real lifecycle progress events (Blueprint 90-92).
+                                const pl=document.getElementById('researchProgress');
+                                if(pl && d.type) pl.innerHTML=this._progressLabel(d.type,d.data||{});
+                            }
+                        }catch(e){}
+                    }
+                }
+            }
+            ansBox.innerHTML=answer?this._renderMarkdown(answer):'<p style="opacity:.6;">No answer generated.</p>';
+        } catch(e){
+            console.error('research stream failed', e);
+            await this.runResearchPlain(q,mode);
+        }
+    }
+    async runResearchPlain(q, mode) {
+        try{
+            const d=await (await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,mode})})).json();
+            document.getElementById('researchSources').innerHTML=(d.sources||[]).map((s,i)=>`<div id="source${i+1}" class="activity-item" style="font-size:.9rem;scroll-margin-top:60px;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a> — score ${(s.score||0).toFixed(3)}</div></div>`).join('')||'<p style="opacity:.6;">No sources found.</p>';
+            document.getElementById('researchAnswer').innerHTML=this._renderMarkdown(d.answer||'');
+        }catch(e){ document.getElementById('researchAnswer').innerHTML='<p style="color:var(--danger-color);">Research failed.</p>'; }
+    }
+    async loadResearchHistory() {
+        try {
+            const d = await (await fetch('/api/research/history?limit=10')).json();
+            const c = document.getElementById('researchHistory');
+            if(!c) return;
+            const hist = d.history||[];
+            if(!hist.length){ c.innerHTML='<p style="opacity:.6;">No research yet.</p>'; return; }
+            c.innerHTML = hist.map(h=>`<div class="activity-item" style="font-size:.9rem;">
+                <strong>${h.query||''}</strong>
+                <div style="font-size:.8rem;opacity:.7;">${h.created_at} · ${h.candidate_count||0} candidates</div>
+                <button class="btn btn-secondary btn-sm" data-rid="${h.id}">View</button>
+            </div>`).join('');
+            c.querySelectorAll('[data-rid]').forEach(b=>b.addEventListener('click', async ()=>{
+                try{
+                    const d2 = await (await fetch('/api/research/history/'+b.dataset.rid)).json();
+                    document.getElementById('researchAnswer').innerHTML = this._renderMarkdown(d2.answer||'');
+                    document.getElementById('researchSources').innerHTML = (d2.sources||[]).map((s,i)=>
+                        `<div id="source${i+1}" class="activity-item" style="font-size:.9rem;"><strong>[${i+1}]</strong> ${s.title||s.url}<div style="font-size:.8rem;opacity:.7;word-break:break-all;"><a href="${s.url}" target="_blank" rel="noopener">${s.url}</a></div></div>`).join('')||'<p style="opacity:.6;">No sources.</p>';
+                }catch(e){ console.error(e); }
+            }));
+        } catch(e){ console.error('loadResearchHistory failed', e); }
+    }
+    _progressLabel(type, data) {
+        const labels = {
+            'research.started':'Researching…', 'query.expanded':'✓ Query understood',
+            'source.discovered':'✓ Discovery candidate found',
+            'crawl.started':'→ Acquiring dynamic content…',
+            'crawl.waiting':'⏳ Source requires additional interaction (paused, research continues)',
+            'crawl.completed':'✓ Content acquired', 'document.indexed':'✓ Document indexed',
+            'evidence.found':'✓ Evidence indexed', 'synthesis.started':'→ Preparing answer',
+            'research.completed':'✓ Answer ready'
+        };
+        return '<span style="opacity:.7;font-size:.85rem;">'+(labels[type]||type)+'</span>';
+    }
+    // Lightweight markdown renderer (headings, bold, italics, lists, code,
+    // and inline [n] citations as links to the sources shown above).
+    _renderMarkdown(md) {
+        if(!md) return '<p style="opacity:.6;">No answer generated.</p>';
+        let src = md
+            .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/^### (.*)$/gm, '<h4>$1</h4>')
+            .replace(/^## (.*)$/gm, '<h3>$1</h3>')
+            .replace(/^# (.*)$/gm, '<h2>$1</h2>')
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/(^|\s)\*([^*\n]+)\*/g, '$1<em>$2</em>')
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/^- (.*)$/gm, '<li>$1</li>')
+            .replace(/(\[(\d+)\])/g, (m,p,n)=>`<a href="#source${n}" class="cite">${p}</a>`);
+        // turn consecutive <li> into a <ul>
+        src = src.replace(/(<li>.*<\/li>\n?)+/g, m=>'<ul>'+m.replace(/\n/g,'')+'</ul>');
+        // paragraphs
+        src = src.split('\n').map(l=>l.trim()?`<p>${l}</p>`:'').join('\n');
+        return src;
     }
 }
 

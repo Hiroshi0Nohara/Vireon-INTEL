@@ -12,6 +12,7 @@ import time
 import sqlite3
 import hashlib
 import logging
+from typing import Dict, List, Any, Optional
 from datetime import datetime
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse
@@ -62,7 +63,7 @@ class EnhancedCrawler:
             with sqlite3.connect('data/vireon_intel.db') as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
-                    CREATE TABLE IF NOT EXISTS crawl_results (
+                    CREATE TABLE IF NOT EXISTS enhanced_crawl_results (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         url TEXT UNIQUE,
                         domain TEXT,
@@ -105,6 +106,33 @@ class EnhancedCrawler:
         except Exception as e:
             self.logger.error(f"Database initialization error: {e}")
     
+    async def favicon_hash(self, html_content: str, base_url: str) -> Dict[str, Any]:
+        """Compute the Shodan-style favicon hash (cross-verified against pryingdeep).
+
+        Finds the site's favicon from HTML, fetches it, and returns the
+        MurmurHash3-of-base64 hash used by Shodan (`http.favicon.hash`). This
+        lets you correlate onion services that share a favicon. Returns
+        {found, url, hash, hash_hex} or {found: False} if none/reachable.
+        """
+        from core.analyzers.favicon_hash import icon_hash, icon_hash_hex
+        try:
+            soup = BeautifulSoup(html_content, 'html.parser')
+            fav_url = None
+            link = soup.find('link', rel=lambda r: r and 'icon' in ' '.join(r).lower())
+            if link and link.get('href'):
+                fav_url = urljoin(base_url, link['href'])
+            if not fav_url:
+                fav_url = urljoin(base_url, '/favicon.ico')
+            async with aiohttp.ClientSession() as s:
+                async with s.get(fav_url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    if resp.status != 200:
+                        return {'found': False, 'url': fav_url, 'status': resp.status}
+                    content = await resp.read()
+            return {'found': True, 'url': fav_url, 'hash': icon_hash(content),
+                    'hash_hex': icon_hash_hex(content), 'bytes': len(content)}
+        except Exception as e:
+            return {'found': False, 'error': str(e)}
+
     def get_random_headers(self):
         """Get randomized headers for stealth crawling"""
         return {
@@ -134,6 +162,9 @@ class EnhancedCrawler:
             'bitcoin_addresses': [],
             'onion_links': [],
             'external_links': [],
+            'mail_links': [],
+            'telephone_links': [],
+            'file_links': [],
             'images': [],
             'forms': [],
             'technology_stack': [],
@@ -170,15 +201,28 @@ class EnhancedCrawler:
             btc_addresses = re.findall(btc_pattern, html_content)
             metadata['bitcoin_addresses'] = list(set(btc_addresses))
             
-            # Extract all links
+            # Extract all links. Cross-verified against TorCrawl.py: mailto/tel
+            # and file-extension links are captured into their own buckets rather
+            # than silently dropped. Classification is by the RAW href scheme so
+            # that urljoin against a .onion base does not mislabel everything.
             for link in soup.find_all('a', href=True):
-                href = link['href']
-                absolute_url = urljoin(url, href)
-                
-                if '.onion' in absolute_url:
-                    metadata['onion_links'].append(absolute_url)
-                elif absolute_url.startswith('http'):
-                    metadata['external_links'].append(absolute_url)
+                href = (link['href'] or '').strip()
+                if not href or href.startswith('#'):
+                    continue
+                if href.startswith('mailto:'):
+                    metadata.setdefault('mail_links', []).append(href)
+                elif href.startswith('tel:'):
+                    metadata.setdefault('telephone_links', []).append(href)
+                elif re.search(r'\.(pdf|jpg|jpeg|png|gif|doc|docx|xls|xlsx|zip)$',
+                               href.split('?')[0], re.IGNORECASE):
+                    metadata.setdefault('file_links', []).append(href)
+                elif '.onion' in href:
+                    metadata['onion_links'].append(urljoin(url, href))
+                elif href.startswith('http'):
+                    metadata['external_links'].append(href)
+                elif href.startswith('/'):
+                    # Same-site relative link under the crawled host.
+                    metadata['onion_links'].append(urljoin(url, href))
             
             # Extract images
             for img in soup.find_all('img', src=True):
@@ -325,7 +369,7 @@ class EnhancedCrawler:
             with sqlite3.connect('data/vireon_intel.db') as conn:
                 cursor = conn.cursor()
                 cursor.execute('''
-                    INSERT OR REPLACE INTO crawl_results 
+                    INSERT OR REPLACE INTO enhanced_crawl_results 
                     (url, domain, title, content_hash, content_type, status_code, 
                      headers, links_count, emails_found, phone_numbers, bitcoin_addresses,
                      depth, crawl_timestamp, file_size, meta_description, meta_keywords,
@@ -491,7 +535,7 @@ class EnhancedCrawler:
         """Export crawl results in various formats"""
         if not filename:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"crawl_results_{timestamp}.{format}"
+            filename = f"enhanced_crawl_results_{timestamp}.{format}"
         
         try:
             if format == 'json':
@@ -531,16 +575,16 @@ class EnhancedCrawler:
                 stats = {}
                 
                 # Basic counts
-                cursor.execute("SELECT COUNT(*) FROM crawl_results")
+                cursor.execute("SELECT COUNT(*) FROM enhanced_crawl_results")
                 stats['total_crawled_pages'] = cursor.fetchone()[0]
                 
-                cursor.execute("SELECT COUNT(DISTINCT domain) FROM crawl_results")
+                cursor.execute("SELECT COUNT(DISTINCT domain) FROM enhanced_crawl_results")
                 stats['unique_domains'] = cursor.fetchone()[0]
                 
                 # Top domains
                 cursor.execute("""
                     SELECT domain, COUNT(*) as count 
-                    FROM crawl_results 
+                    FROM enhanced_crawl_results 
                     GROUP BY domain 
                     ORDER BY count DESC 
                     LIMIT 10
@@ -548,7 +592,7 @@ class EnhancedCrawler:
                 stats['top_domains'] = dict(cursor.fetchall())
                 
                 # Technology distribution
-                cursor.execute("SELECT technology_stack FROM crawl_results WHERE technology_stack != ''")
+                cursor.execute("SELECT technology_stack FROM enhanced_crawl_results WHERE technology_stack != ''")
                 tech_results = cursor.fetchall()
                 tech_count = {}
                 for (tech_string,) in tech_results:

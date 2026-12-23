@@ -1,176 +1,59 @@
-# Core Web Framework
-flask==2.3.3
-flask-cors==4.0.0
-werkzeug==2.3.7
-jinja2==3.1.2
+# Vireon-INTEL core requirements.
+# This set is verified to install cleanly and power every core feature.
+# Optional heavy/optional features live in requirements-heavy.txt.
 
-# Database & Storage
-aiosqlite==0.19.0
-sqlite3
+# --- Web framework ---
+flask>=2.3.0
+flask-cors>=4.0.0
+werkzeug>=2.3.0
+jinja2>=3.1.0
 
-# HTTP Requests & Web Scraping
-aiohttp==3.9.1
-requests==2.31.0
-httpx==0.25.2
-beautifulsoup4==4.12.2
-lxml==4.9.3
-selenium==4.15.2
-playwright==1.40.0
-requests-futures==1.1.0
-html5lib==1.1
+# --- HTTP / networking ---
+requests>=2.31.0
+aiohttp>=3.9.0
+aiohttp-socks>=0.9.0
+httpx>=0.25.0
+urllib3>=1.26.0
+certifi>=2024.7.0
 
-# Tor Integration & Network
-stem==1.8.2
-pysocks==1.7.1
-requests[socks]==2.31.0
-urllib3==1.26.18
+# --- HTML / parsing ---
+beautifulsoup4>=4.12.0
+lxml>=4.9.0
+html5lib>=1.1
 
-# AI & LLM Integration
-openai==1.3.7
-anthropic==0.7.8
-google-generativeai==0.3.2
-litellm==1.14.0
+# --- Tor ---
+stem>=1.8.0
+PySocks>=1.7.1
 
-# Data Processing & Analysis
-pandas==2.1.4
-numpy==1.24.3
-python-dateutil==2.8.2
-pytz==2023.3
-arrow==1.3.0
+# --- AI providers ---
+openai>=1.3.0
+anthropic>=0.7.0
+google-generativeai>=0.3.0
 
-# Image Processing & Screenshots
-pillow==10.1.0
-opencv-python==4.8.1.78
-chromedriver-autoinstaller==0.6.2
+# --- Data / parsing ---
+tldextract>=5.1.0
+dnspython>=2.4.0
+validators>=0.22.0
+phonenumbers>=8.13.0
 
-# Async Processing
-asyncio
-asyncpg==0.29.0
-aiofiles==23.2.1
+# --- Reports ---
+reportlab>=4.0.0
+markdown>=3.5.0
 
-# Report Generation
-reportlab==4.0.7
-weasyprint==60.2
-markdown==3.5.1
+# --- Rendering / automation ---
+playwright>=1.40.0
+selenium>=4.15.0
 
-# Email & Text Processing
-email-validator==2.1.0
-python-magic==0.4.27
-chardet==5.2.0
-langdetect==1.0.9
+# --- DB / async ---
+aiosqlite>=0.19.0
 
-# Text Analysis & NLP
-nltk==3.8.1
-textstat==0.7.3
-regex==2023.10.3
-textblob==1.17.1
+# --- Config / env ---
+python-dotenv>=1.0.0
 
-# Cryptography & Security
-cryptography==41.0.7
-bcrypt==4.1.2
-passlib==1.7.4
+# --- Dev / test ---
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
 
-# Logging & Monitoring
-python-json-logger==2.0.7
-colorlog==6.8.0
-colorama==0.4.6
-
-# Configuration & Environment
-python-dotenv==1.0.0
-pyyaml==6.0.1
-toml==0.10.2
-
-# Network & DNS
-dnspython==2.4.2
-netaddr==0.9.0
-whois==0.9.27
-tldextract==5.1.1
-validators==0.22.0
-
-# URL Processing & Validation
-urllib3==1.26.18
-
-# Concurrent Processing
-concurrent.futures
-
-# Time & Date
-arrow==1.3.0
-
-# Data Serialization
-msgpack==1.0.7
-orjson==3.9.10
-
-# File Processing
-python-magic==0.4.27
-mimetypes
-
-# Web Scraping Utilities
-fake-useragent==1.4.0
-scrapy==2.11.0
-
-# Data Analysis
-yara-python==4.3.1
-ssdeep==3.4
-
-# Database ORM
-peewee==3.17.0
-
-# Redis Support
-redis[hiredis]==5.0.1
-
-# Additional Utilities
-psutil==5.9.6
-tqdm==4.66.1
-click==8.1.7
-
-# Development & Testing (Optional)
-pytest==7.4.3
-pytest-asyncio==0.21.1
-pytest-cov==4.1.0
-black==23.11.0
-flake8==6.1.0
-mypy==1.7.1
-
-# Machine Learning (Optional)
-scikit-learn==1.3.2
-transformers==4.35.2
-
-# Additional Dependencies for DARC and other scrapers
-pottery==3.0.0
-python-datauri==1.1.0
-typing_extensions==4.8.0
-file-magic==0.4.1
-python-magic-bin==0.4.14
-
-# Web Automation
-undetected-chromedriver==3.5.4
-
-# Additional Network Tools
-python-whois==0.8.0
-
-# JSON Processing
-ijson==3.2.3
-
-# Additional Security
-certifi==2024.7.4
-
-# Progress Bars
-alive-progress==3.1.5
-
-# Additional Async Support
-asyncio-mqtt==0.16.2
-
-# Additional Text Processing
-fuzzywuzzy==0.18.0
-python-levenshtein==0.21.1
-
-# Additional Web Framework Support
-gunicorn==21.2.0
-
-# Additional Data Processing
-xlsxwriter==3.1.9
-openpyxl==3.1.2
-
-# Additional Utilities
-schedule==1.2.0
-apscheduler==3.10.4
+# --- Windows-only binary (installs only on Windows) ---
+python-magic-bin>=0.4.14 ; platform_system == "Windows"
+psutil>=5.9.0

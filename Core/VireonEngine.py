@@ -94,7 +94,7 @@ class VireonEngine:
                 "provider": "openrouter",
                 "base_url": "https://openrouter.ai/api/v1",
                 "model": "deepseek/deepseek-r1-0528:free",
-                "api_key": os.getenv("OPENROUTER_API_KEY", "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"),
+                "api_key": os.getenv("OPENROUTER_API_KEY", ""),
                 "max_tokens": 4000,
                 "temperature": 0.7
             },
