@@ -8,7 +8,6 @@ import asyncio
 from typing import List, Set, Dict, Any, Optional
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
-import aiohttp
 
 class EmailExtractor:
     """
@@ -22,6 +21,7 @@ class EmailExtractor:
     
     def __init__(self, tor_manager=None):
         self.tor_manager = tor_manager
+        self.last_error = None  # why the last extract() returned nothing
         
         # Email regex patterns (multiple for comprehensive matching)
         self.email_patterns = [
@@ -47,25 +47,25 @@ class EmailExtractor:
         }
     
     async def extract(self, url: str) -> List[str]:
-        """Extract email addresses from a URL"""
+        """Extract email addresses from an onion URL, over Tor only."""
+        self.last_error = None
+        if not (self.tor_manager and self.tor_manager.is_connected()):
+            return self._nothing(url, "no connected Tor manager; page was not requested")
         try:
-            # Fetch page content
-            if self.tor_manager and self.tor_manager.is_connected():
-                response = await self.tor_manager.get_with_tor(url)
-            else:
-                async with aiohttp.ClientSession() as session:
-                    response = await session.get(url, timeout=aiohttp.ClientTimeout(total=30))
-            
-            async with response:
-                if response.status == 200:
-                    content = await response.text()
-                    return self.extract_from_content(content)
-                else:
-                    return []
-                    
+            from core.crawlers.tor_fetch import fetch_over_tor, STATUS_OK
+            res = await fetch_over_tor(url)
+            if res.status != STATUS_OK:
+                return self._nothing(url, f"{res.status}: {res.error}")
+            if res.http_status != 200:
+                return self._nothing(url, f"HTTP {res.http_status}")
+            return self.extract_from_content(res.body)
         except Exception as e:
-            print(f"Email extraction failed for {url}: {e}")
-            return []
+            return self._nothing(url, str(e))
+
+    def _nothing(self, url: str, reason: str) -> List[str]:
+        self.last_error = reason
+        print(f"Email extraction skipped or failed for {url}: {reason}")
+        return []
     
     def extract_from_content(self, content: str) -> List[str]:
         """Extract emails from HTML content"""

@@ -5,7 +5,6 @@ Ahmia.fi - Tor hidden service search engine
 
 import asyncio
 import re
-import aiohttp
 import logging
 from typing import List, Dict, Any, Optional
 from urllib.parse import quote_plus, urljoin
@@ -28,10 +27,20 @@ class AhmiaSearch:
         self.base_url = "https://ahmia.fi"
         self.search_url = f"{self.base_url}/search/"
         self.session = None
+        self.last_error = None  # why the last call returned nothing
         
         # Results cache
         self.search_cache = {}
         
+    def _tor_ready(self) -> bool:
+        """Ahmia is only requested through a connected Tor manager."""
+        self.last_error = None
+        if self.tor_manager and self.tor_manager.is_connected():
+            return True
+        self.last_error = "no connected Tor manager; Ahmia was not requested"
+        logger.warning("Ahmia: %s", self.last_error)
+        return False
+
     async def search(self, query: str, max_results: int = 50) -> List[Dict[str, Any]]:
         """Search Ahmia for given query"""
         print(f"🔍 Searching Ahmia for: {query}")
@@ -42,14 +51,16 @@ class AhmiaSearch:
             print("📋 Using cached results")
             return self.search_cache[cache_key]
         
+        if not self._tor_ready():
+            return []  # not cached, so a later call can succeed
+        
         results = []
         
         try:
-            session = await self.get_session()
-            
             params = {'q': query}
             
-            async with session.get(self.search_url, params=params) as response:
+            response = await self.tor_manager.get_with_tor(self.search_url, params=params)
+            async with response:
                 if response.status == 200:
                     html = await response.text()
                     soup = BeautifulSoup(html, 'html.parser')
@@ -127,6 +138,8 @@ class AhmiaSearch:
         """
         Search a specific page of Ahmia results
         """
+        if not self._tor_ready():
+            return []
         try:
             # Construct search URL
             encoded_query = quote_plus(query)
@@ -138,13 +151,7 @@ class AhmiaSearch:
             print(f"🌐 Fetching: {search_url}")
             
             # Fetch search results page
-            if self.tor_manager and self.tor_manager.is_connected():
-                response = await self.tor_manager.get_with_tor(search_url)
-            else:
-                # Fallback to regular request for Ahmia (clearnet)
-                import aiohttp
-                async with aiohttp.ClientSession() as session:
-                    response = await session.get(search_url)
+            response = await self.tor_manager.get_with_tor(search_url)
             
             async with response:
                 if response.status != 200:
@@ -411,20 +418,17 @@ class AhmiaSearch:
         
         return metadata
     
-    async def get_site_info(self, onion_url: str) -> Dict[str, Any]:
+    async def get_site_info(self, onion_url: str) -> Optional[Dict[str, Any]]:
         """
         Get additional information about a specific .onion site from Ahmia
         """
+        if not self._tor_ready():
+            return None
         try:
             # Ahmia's site info URL format
             site_info_url = f"{self.base_url}/stats/{onion_url.replace('http://', '').replace('https://', '')}"
             
-            if self.tor_manager and self.tor_manager.is_connected():
-                response = await self.tor_manager.get_with_tor(site_info_url)
-            else:
-                import aiohttp
-                async with aiohttp.ClientSession() as session:
-                    response = await session.get(site_info_url)
+            response = await self.tor_manager.get_with_tor(site_info_url)
             
             async with response:
                 if response.status == 200:
@@ -501,9 +505,3 @@ class AhmiaSearch:
             'average_results_per_search': total_results / total_searches if total_searches > 0 else 0,
             'cache_size': total_searches
         }
-    async def get_session(self):
-        """Get aiohttp session"""
-        if self.session is None or self.session.closed:
-            timeout = aiohttp.ClientTimeout(total=30)
-            self.session = aiohttp.ClientSession(timeout=timeout)
-        return self.session
