@@ -34,6 +34,8 @@ BODY_CHUNK_BYTES = 8192
 REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 BLOCKED_CODES = frozenset({403, 429, 503})
 ALLOWED_TYPES = ("text/html", "application/xhtml+xml", "text/plain")
+ICON_TYPES = ("image/x-icon", "image/vnd.microsoft.icon", "image/png", "image/gif",
+              "image/jpeg", "image/svg+xml")
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36")
 
@@ -52,6 +54,8 @@ class FetchResult:
     http_status: Optional[int] = None
     content_type: str = ""
     body: str = ""
+    content: bytes = b""  # filled by fetch_bytes_over_tor only
+    charset: str = ""
     error: str = ""
     hops: List[str] = field(default_factory=list)
 
@@ -116,7 +120,26 @@ async def _read_capped(resp, max_bytes: int = MAX_BODY_BYTES) -> bytes:
 
 async def fetch_over_tor(url: str, session_factory: Optional[Callable] = None,
                          max_body_bytes: int = MAX_BODY_BYTES) -> FetchResult:
-    """Fetch one onion page under the policy above. Never raises."""
+    """Fetch one onion page as text under the policy above. Never raises."""
+    res = await _fetch(url, ALLOWED_TYPES, session_factory, max_body_bytes)
+    if res.status == STATUS_OK:
+        try:
+            res.body = res.content.decode(res.charset or "utf-8", errors="replace")
+        except LookupError:
+            res.body = res.content.decode("utf-8", errors="replace")
+        res.content = b""
+    return res
+
+
+async def fetch_bytes_over_tor(url: str, allowed_types=ICON_TYPES,
+                               session_factory: Optional[Callable] = None,
+                               max_body_bytes: int = MAX_BODY_BYTES) -> FetchResult:
+    """Like fetch_over_tor, for binary files: same checks, result in `content`."""
+    return await _fetch(url, allowed_types, session_factory, max_body_bytes)
+
+
+async def _fetch(url: str, allowed_types, session_factory: Optional[Callable],
+                 max_body_bytes: int) -> FetchResult:
     problem = url_policy_problem(url)
     if problem:
         return FetchResult(url=url, status=STATUS_REFUSED, error=f"policy: {problem}")
@@ -147,19 +170,14 @@ async def fetch_over_tor(url: str, session_factory: Optional[Callable] = None,
                                            final_url=current, hops=hops,
                                            error=f"target refused the request ({code})")
                     ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-                    if ctype and ctype not in ALLOWED_TYPES:
+                    if ctype and ctype not in allowed_types:
                         return FetchResult(url=url, status=STATUS_NOT_HTML, http_status=code,
                                            content_type=ctype, final_url=current, hops=hops,
                                            error=f"content type not readable: {ctype}")
                     raw = await _read_capped(resp, max_body_bytes)
-                    charset = resp.charset or "utf-8"
-                    try:
-                        body = raw.decode(charset, errors="replace")
-                    except LookupError:
-                        body = raw.decode("utf-8", errors="replace")
                     return FetchResult(url=url, status=STATUS_OK, http_status=code,
-                                       content_type=ctype, final_url=current, body=body,
-                                       hops=hops)
+                                       content_type=ctype, final_url=current, content=raw,
+                                       charset=resp.charset or "", hops=hops)
             return FetchResult(url=url, status=STATUS_REFUSED, final_url=current,
                                error=f"more than {MAX_REDIRECTS} redirects", hops=hops)
     except Exception as exc:  # network, proxy, timeout: a failure, never 'no result'

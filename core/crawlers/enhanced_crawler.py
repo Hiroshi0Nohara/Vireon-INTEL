@@ -4,7 +4,6 @@ Implements comprehensive crawling capabilities from all 23 projects
 """
 
 import asyncio
-import aiohttp
 import requests
 import random
 import re
@@ -125,11 +124,18 @@ class EnhancedCrawler:
                 fav_url = urljoin(base_url, link['href'])
             if not fav_url:
                 fav_url = urljoin(base_url, '/favicon.ico')
-            async with aiohttp.ClientSession() as s:
-                async with s.get(fav_url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                    if resp.status != 200:
-                        return {'found': False, 'url': fav_url, 'status': resp.status}
-                    content = await resp.read()
+            from core.crawlers.tor_fetch import (fetch_bytes_over_tor, MAX_BODY_BYTES,
+                                                 STATUS_OK)
+            res = await fetch_bytes_over_tor(fav_url)
+            if res.status != STATUS_OK:
+                return {'found': False, 'url': fav_url, 'status': res.status,
+                        'error': res.error}
+            if res.http_status != 200:
+                return {'found': False, 'url': fav_url, 'status': res.http_status}
+            content = res.content
+            if len(content) >= MAX_BODY_BYTES:
+                # Possibly cut off at the cap: its hash would be wrong.
+                return {'found': False, 'url': fav_url, 'status': 'too_large'}
             return {'found': True, 'url': fav_url, 'hash': icon_hash(content),
                     'hash_hex': icon_hash_hex(content), 'bytes': len(content)}
         except Exception as e:

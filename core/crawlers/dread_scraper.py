@@ -160,7 +160,7 @@ class DreadScraper:
     # -- transport ----------------------------------------------------------
 
     async def _fetch(self, url: str, max_challenge_waits: int = 3) -> str:
-        """Fetch page HTML: rendered browser (browser-use) -> static aiohttp.
+        """Fetch page HTML: rendered browser (browser-use) -> static Tor fetch.
 
         Detects anti-bot challenge pages (CAPTCHA / browser-check / ddos-guard,
         which Dread and similar forums use) and waits the documented 1-3 minutes
@@ -201,14 +201,13 @@ class DreadScraper:
                 return result.get("html") or result.get("text") or ""
         except Exception as e:
             logger.debug("rendered fetch failed: %s", e)
-        import aiohttp
-        try:
-            async with aiohttp.ClientSession() as s:
-                async with s.get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
-                    return await resp.text()
-        except Exception as e:
-            logger.warning("static fetch failed for %s: %s", url, e)
+        # Tor-only and onion-only. There is deliberately no direct fallback.
+        from core.crawlers.tor_fetch import fetch_over_tor, STATUS_OK
+        res = await fetch_over_tor(url)
+        if res.status != STATUS_OK:
+            logger.warning("static fetch for %s: %s (%s)", url, res.status, res.error)
             return ""
+        return res.body
 
     # -- crawl loop (main + search, with pagination) ------------------------
 
