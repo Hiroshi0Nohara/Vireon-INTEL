@@ -89,15 +89,15 @@ class BrowserUseAgent:
     # -- static fallback -----------------------------------------------------
 
     async def _crawl_static(self, url: str, timeout: int = 30) -> Dict[str, Any]:
-        import aiohttp
-        try:
-            async with aiohttp.ClientSession() as s:
-                async with s.get(url, timeout=aiohttp.ClientTimeout(total=timeout),
-                                 headers={"User-Agent": self.user_agent}) as resp:
-                    html = await resp.text()
-        except Exception as exc:
+        # Tor-only, onion-only, bounded (core/crawlers/tor_fetch.py). The old
+        # direct aiohttp session could reach clearnet hosts through redirects.
+        from core.crawlers.tor_fetch import fetch_over_tor, STATUS_OK
+        res = await fetch_over_tor(url)
+        if res.status != STATUS_OK:
             return {"success": False, "engine": self.name, "url": url,
-                    "error": f"fetch failed: {exc}"}
+                    "status": res.status, "http_status": res.http_status,
+                    "error": res.error or res.status}
+        html = res.body
         from bs4 import BeautifulSoup
         soup = BeautifulSoup(html, "html.parser")
         title = soup.title.get_text(strip=True) if soup.title else ""
@@ -105,7 +105,7 @@ class BrowserUseAgent:
         links = _serialize_clickable(soup.find_all("a"))
         return {"success": True, "engine": self.name, "url": url, "title": title,
                 "markdown": text, "html": html[:200000], "text": text,
-                "links": links, "status_code": getattr(resp, "status", None),
+                "links": links, "status_code": res.http_status,
                 "rendered": False}
 
     # -- playwright transport ------------------------------------------------
@@ -118,9 +118,20 @@ class BrowserUseAgent:
                     "error": f"playwright import failed: {exc}"}
 
         async with async_playwright() as pw:
-            browser = await pw.chromium.launch(headless=self.headless)
+            # Tor proxy for the whole browser.
+            browser = await pw.chromium.launch(
+                headless=self.headless, proxy={"server": "socks5://127.0.0.1:9050"})
             try:
-                page = await browser.new_page(user_agent=self.user_agent)
+                context = await browser.new_context(user_agent=self.user_agent)
+
+                async def _gate(route):
+                    from core.crawlers.tor_fetch import subresource_allowed
+                    if subresource_allowed(route.request.url):
+                        await route.continue_()
+                    else:
+                        await route.abort()
+                await context.route("**/*", _gate)
+                page = await context.new_page()
                 await page.goto(url, timeout=timeout * 1000, wait_until="domcontentloaded")
                 # Expand to full content, then collect
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
@@ -245,20 +256,6 @@ const puppeteer = require('puppeteer');
                     return r
             except Exception as e:
                 logger.debug("playwright crawl failed: %s", e)
-        if _try_puppeteer():
-            try:
-                r = await self._crawl_puppeteer(url, timeout)
-                if r.get("success"):
-                    return r
-            except Exception as e:
-                logger.debug("puppeteer crawl failed: %s", e)
-        if _try_selenium():
-            try:
-                r = await self._crawl_selenium(url, timeout)
-                if r.get("success"):
-                    return r
-            except Exception as e:
-                logger.debug("selenium crawl failed: %s", e)
         return await self._crawl_static(url, timeout)
 
     async def batch_crawl(self, urls: List[str], concurrency: int = 2,

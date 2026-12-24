@@ -131,6 +131,8 @@ class MultiEngineSearch:
     def __init__(self):
         self.session = requests.Session()
         self.session.proxies.update(TOR_PROXIES)
+        # Ignore HTTP(S)_PROXY and ALL_PROXY so they cannot route around Tor.
+        self.session.trust_env = False
         
     def get_random_headers(self):
         """Get randomized headers for stealth"""

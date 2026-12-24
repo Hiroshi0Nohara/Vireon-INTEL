@@ -49,6 +49,8 @@ class EnhancedCrawler:
         self.results = []
         self.session = requests.Session()
         self.session.proxies.update(TOR_PROXIES)
+        # Ignore HTTP(S)_PROXY and ALL_PROXY so they cannot route around Tor.
+        self.session.trust_env = False
         
         # Setup logging
         logging.basicConfig(level=logging.INFO)
