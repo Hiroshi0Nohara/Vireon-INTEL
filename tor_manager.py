@@ -31,7 +31,14 @@ from typing import Dict, Optional
 
 REPO_ROOT = Path(__file__).resolve().parent
 TOR_EXE_CANDIDATES = [REPO_ROOT / "bin" / "tor" / "tor.exe",
-                      REPO_ROOT / "bin" / "tor.exe"]
+                      REPO_ROOT / "bin" / "tor.exe",
+                      # Arti (Rust Tor; 2.7.0 by Oct 2026) exposes the same
+                      # SOCKS interface and is a drop-in alternative binary.
+                      # C Tor stays preferred while Arti's client onion
+                      # service support finishes maturing (congestion
+                      # control still experimental upstream).
+                      REPO_ROOT / "bin" / "tor" / "arti.exe",
+                      REPO_ROOT / "bin" / "arti.exe"]
 GEOIP_PATH = REPO_ROOT / "bin" / "data" / "geoip"
 GEOIP6_PATH = REPO_ROOT / "bin" / "data" / "geoip6"
 

@@ -119,15 +119,27 @@ class Model2VecEmbedder:
         return self.encode([text])[0]
 
 
-def default_embedder(prefer_model_path: str = "models/blink-8M"):
-    """Model2Vec when the local model exists, else HashingEmbedder."""
-    if Path(prefer_model_path).exists():
-        try:
-            emb = Model2VecEmbedder(prefer_model_path)
-            emb._load()
-            return emb
-        except Exception:
-            log.debug("suppressed exception (law-4c)", exc_info=True)
+RETRIEVAL_MODEL_PREFERENCE = ("models/potion-retrieval-32M",
+                              "models/blink-8M")
+
+
+def default_embedder(prefer_model_path: Optional[str] = None):
+    """Model2Vec when a local model exists, else HashingEmbedder.
+
+    Preference order (Dec-2026 revision): potion-retrieval-32M
+    (retrieval-finetuned, 512-dim) first, then the lighter blink-8M
+    (256-dim); an explicit `prefer_model_path` overrides both.
+    """
+    candidates = ([prefer_model_path] if prefer_model_path
+                  else list(RETRIEVAL_MODEL_PREFERENCE))
+    for path in candidates:
+        if path and Path(path).exists():
+            try:
+                emb = Model2VecEmbedder(path)
+                emb._load()
+                return emb
+            except Exception:
+                log.debug("model load failed, trying next candidate", exc_info=True)
     return HashingEmbedder()
 
 

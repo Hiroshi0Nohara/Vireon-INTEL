@@ -1,5 +1,8 @@
-Place the Model2Vec static model here on the build/development machine:
-  models/blink-8M/           (e.g. minishlab/potion-base-8M)
+Place a Model2Vec static model here on the build/development machine.
+Preference order (retrieval_sag2.RETRIEVAL_MODEL_PREFERENCE):
+  1. models/potion-retrieval-32M/  (minishlab/potion-retrieval-32M, 512-dim,
+     retrieval-finetuned — preferred since the Dec-2026 revision)
+  2. models/blink-8M/              (minishlab/potion-base-8M, 256-dim, lighter)
 Retrieval falls back to the deterministic HashingEmbedder /
-SparseStaticEmbedder when this directory is absent. Weights are not
+SparseStaticEmbedder when neither directory exists. Weights are not
 committed to the repository; build_nuitka.ps1 verifies the directory.

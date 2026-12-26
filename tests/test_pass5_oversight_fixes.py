@@ -114,7 +114,7 @@ def test_parse_document_json_csv_xml():
 
 
 def test_ocr_reads_rendered_text():
-    pytest.importorskip("rapidocr_onnxruntime")
+    pytest.importorskip("rapidocr")
     pytest.importorskip("PIL")
     import io
     from PIL import Image, ImageDraw, ImageFont

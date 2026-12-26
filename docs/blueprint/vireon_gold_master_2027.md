@@ -248,3 +248,163 @@ vireon-intel/
 - Zero placeholders, zero TODOs, zero security/encryption/keyring/password bloat, zero CDN links, zero 2024 boilerplate.
 - Every `.onion` URL stays 100% complete and untruncated across DB, API, UI, and exports.
 - Run `python -m py_compile` on all created files and run `python verify_gold_master.py` on Pass 4; repair every failure until ALL 12 GATES print `PASS` (`EXIT CODE 0`).
+---
+
+## Revision 2026-12-26 — upgrading the Dec-2025 blueprint to current facts
+
+> Supersedes pin/version claims in earlier sections where they conflict.
+> Every version below was verified against its primary source on
+> 2026-12-26 (PyPI JSON API, GitHub release notes, torproject.org,
+> arXiv, CPython PEPs). Items without a source are marked UNVERIFIED.
+> Confidence flags are explicit — where sources conflict, both are shown.
+
+### Runtime: Python 3.14 primary, 3.15 capped
+
+- Python **3.14.11** and **3.15.3** are current (8 Dec 2026 maintenance
+  releases — https://blog.python.org/2026/12/python-3153-31411/).
+  3.15.0 shipped 9 Oct 2026 (PEP 790). Free-threading is officially
+  supported in 3.14 (PEP 779); stable free-threaded ABI landed in 3.15
+  (PEP 803). Windows/macOS 3.14 binaries include an experimental JIT.
+- Wheel reality (17 Nov 2026 survey): NumPy 2.5.5 / SciPy 1.18.1 /
+  scikit-learn publish cp314, cp314t and cp315 wheels; **ONNX Runtime
+  1.32.0 has no 3.15 wheel**; PyYAML no 3.15; grpcio no cp314t.
+- Decision: **primary target 3.14.x (standard build)**,
+  `requires-python = ">=3.12,<3.15"` (3.15 capped until onnxruntime
+  ships cp315 wheels). Free-threaded 3.14t is an optional later lane;
+  note that importing any non-free-threaded C extension re-enables the
+  GIL process-wide, so measure before adopting.
+
+### Scraping/browsing stack (verified currents)
+
+- **Scrapling 0.5.4** (13 Dec 2026, PyPI + GitHub release): dropped
+  `orjson` entirely after Dec-2026 critical orjson CVEs (Trail of Bits,
+  10 Dec 2026) — our lockfile contains no orjson. Breaking defaults:
+  browser fetchers now wait for `domcontentloaded` (`load_dom=False`)
+  and Google Referer injection is off by default. Our Tier-1
+  FetcherSession path is unaffected; the Patchright HITL path does not
+  use Scrapling browser fetchers.
+- **Patchright 1.64.4** (2 Nov 2026) is still the latest PyPI release.
+  The Dec-2025 blueprint's "≥1.66.1" **never existed** — confirmed
+  phantom, removed. Patchright 1.64.4 constrains `pyee>=13,<15`;
+  pyee 16.x is therefore NOT adoptable (do not bump blindly).
+- **RapidOCR**: `rapidocr-onnxruntime` is stale (last release Jan 2025).
+  Successor is **`rapidocr` 3.10.1** (8 Dec 2026, "Awesome OCR Library"):
+  new API `RapidOCR()(bytes) -> RapidOCROutput(.txts, .scores)`.
+  `forum_parser.parse_image_ocr` now targets v3 (live-verified:
+  rendered "VIREON MARKET" read at 0.99+ confidence). pytesseract
+  remains the fallback.
+- **curl-cffi 0.17.1** (9 Dec 2026), **httpx 0.29.0** (26 Nov 2026),
+  **pywebview 6.2.1** (15 Apr 2026), **FastAPI 0.168.5** (25 Dec 2026),
+  **Nuitka 4.4.4** (17 Dec 2026), **pypdf 7.4.2** (19 Dec 2026): local
+  pin currents per PyPI probe.
+
+### Tor: Arti is real now; PoW327 implemented; congestion control experimental
+
+- **Arti 2.7.0** (1 Oct 2026 changelog; 2.5.1 in Aug 2026 —
+  https://blog.torproject.org/arti_2_5_1_released/). Arti now has
+  experimental congestion control and Counter-Galois onion crypto on
+  onion circuits; relay/DA work ongoing; MSRV Rust 1.92. Security fix
+  TROVE-2026-068 touched PoW code in 2.7.0.
+- **Proposal 327 (PoW over introduction circuits)**: implemented in
+  C Tor (experimental since 0.4.8.1-alpha; spec status "Implemented on
+  Tor 0.4.8.4") and in Arti (experimental). **Source conflict flagged:**
+  torproject.org's ecosystem table lists Arti PoW as "1.3.0" in one
+  place and "Experimental (added: 1.5.0)" in another — treat Arti PoW
+  as present-but-experimental, exact version UNVERIFIED. Client-side
+  there is nothing to configure (the Tor client computes PoW when a
+  service demands it); operationally, PoW-queued services make intro
+  latency spikier — leases/timeouts should tolerate it.
+- `TorManager` now accepts `bin/tor/arti.exe` / `bin/arti.exe` as
+  fallback candidates after C Tor (identical SOCKS interface). C Tor
+  remains preferred while Arti congestion control is experimental.
+- Conflux (prop329) still planned, not shipped (torproject.org table).
+- Vanguards (lite) implemented in both implementations.
+
+### Vector/search: DiskANN still alpha — stay on brute-force 0.1.9
+
+- **sqlite-vec stable = 0.1.9** (31 Mar 2026), still latest stable on
+  PyPI/GitHub. DiskANN/IVF exist only in **0.1.10-alpha.4**
+  (18 May 2026), still receiving bugfixes; project pre-1.0 with API
+  breakage warnings; ~6-month release gap spawned community forks.
+- Decision unchanged with evidence: ship **0.1.9 brute-force +
+  binary quantization** (independent Sep-2026 measurements: ~95 ms
+  query at 500k vectors with float rescore). Migration trigger:
+  stable ANN release with documented API + installable wheels.
+  Our packed-bit fallback already covers extension-absent hosts.
+- **Model2Vec 0.13.0** (12 Dec 2026) is current. Retrieval model
+  preference upgraded: **potion-retrieval-32M** (retrieval-finetuned,
+  512-dim) first, potion-base-8M/blink-8M (256-dim) as the light
+  option; potion-multilingual-128M exists for non-English corpora.
+  BPE/Unigram tokenizers + int8 quantization supported since 0.7-era
+  (May 2025). Weights still cannot be fetched from this sandbox
+  (HF hub unreachable) — mechanism verified, download is host-side.
+
+### RLM: paper matured (v3, May 2026); async sub-calls are the Dec-2026 lesson
+
+- The RLM paper (arXiv:2512.24601) reached **v3 on 11 May 2026**:
+  depth-1 recursion validated (OOLONG-Pairs F1 0.1 → 58.0), RLM-Qwen3-8B
+  post-trained variant published, official `rlms` library exists
+  (PyPI `rlms` 0.1.4, 6 Dec 2026). Documented failure modes: runaway
+  sub-call costs (a model launching one sub-call per input line),
+  sequential latency, and inconsistent sub-call outputs silently
+  poisoning the root.
+- A 22 Dec 2026 follow-up (arXiv:2612.31834) attacks exactly those:
+  **asynchronous parallel sub-calls cut p95 latency 64%**; DPO against
+  "context rot" during recursive fine-tuning.
+- Adopted here (design, not the `rlms` library — its sandbox executes
+  model-written code, an unacceptable blast radius over untrusted
+  onion evidence; our span-validator/governor stays): parallel
+  fan-out in `gather_local` (order-preserving `pool.map`), hard
+  `max_subcalls` budget (default 8) on top of the 4-line planner cap,
+  contradiction detection as the sub-call consistency check,
+  `fit_slices` token governor retained as the context-rot guard.
+
+### Discovery: Ahmia-primary, Torch clone-risk, Haystak unreliable in 2026
+
+- Tor Metrics estimates ~520k–1.3M unique v3 onion addresses/day
+  (median ≈640k, Oct 2026); the six known engines together see ~4–5%.
+- **Ahmia**: active, open-source (crawler+index+site on GitHub),
+  published hashed blocklist (46k–60k entries, Nov 2026 counts),
+  privacy policy updated Sep 2026. Use as primary discovery; verify
+  any onion address against its clearnet front door (ahmia.fi) before
+  use — clones exist. (Rule: never hardcode addresses from blog
+  posts; resolve live and validate with our v3 checksum, G01.)
+- **Torch**: still operating (KELA Jul 2026; checked online 9 Dec
+  2026) but no published policy, heavy clone ecosystem, index size
+  self-reported/unverified. Treat results as untrusted leads only.
+- **Haystak**: free search reported broken Jun 2026 (Avira; Cyble
+  noted intermittent outages) — demoted from discovery rotation until
+  independently re-verified.
+- **DuckDuckGo onion indexes clearnet only** — never an onion-discovery
+  source (a perennial category error; called out again here).
+
+### Pin ledger (PyPI-probed 2026-12-26; 190 pins, 18 behind latest)
+
+Applied after install+`pip check` verification on this host:
+google-api-core 2.46.2, googleapis-common-protos 1.76.0,
+grpcio-status 1.86.1, proto-plus 1.29.0, **protobuf 7.37.1**,
+rapidocr 3.10.1 (replaces rapidocr-onnxruntime), pyclipper 1.4.0
+(was reachable only transitively — now pinned).
+
+"Latest" REJECTED with resolver evidence (do not force):
+- tokenizers 1.0.1 — model2vec 0.13.0 requires `<1.0.0`;
+  transformers 5.27.1 requires `<0.24.0`. Keep 0.23.3.
+- mpmath 1.4.1 — sympy 1.14.0 (latest) requires `<1.4`. Keep 1.3.0.
+- pyee 16.1.2 — patchright 1.64.4 requires `>=13,<15`. Keep 13.0.1
+  (host may take latest 14.x).
+- snowballstemmer 3.2.1 / xxhash 4.1.0 — crawl4ai 0.9.7 requires
+  `~=2.2` / `~=3.4`. Keep 2.2.0 / 3.8.2.
+- google-ai-generativelanguage 0.12.1 — google-generativeai 0.8.6
+  pins `==0.6.15` exactly. Keep 0.6.15.
+
+Blocked only by this sandbox's Python 3.11.2 (all fine on 3.14;
+bump on the Windows host, then re-run gates): networkx 3.7
+(≥3.12, ≠3.14.1), numpy 2.5.5 (≥3.12), scikit-learn 1.10.0,
+scipy 1.18.1, rpds-py 2026.12.2, soupsieve 4.1.6 (≥3.11.5),
+cuda-toolkit 13.5.1 (not verified — large wheels, transitive only).
+
+Sandbox honesty: this environment has only Python 3.11.2 and cannot
+reach GitHub release-assets, so the >=3.12 pin set and a 3.14 test run
+could NOT be executed here. Before shipping: on the 3.14 host run
+`pip install -r requirements.txt`, then `python verify_gold_master.py`
+(expect 13/13) and `python -m pytest tests/ -q` (expect all pass).

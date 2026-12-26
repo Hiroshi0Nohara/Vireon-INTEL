@@ -467,37 +467,26 @@ _IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff"
 
 
 def parse_image_ocr(img_bytes: bytes) -> Dict:
-    """OCR an image via RapidOCR (onnxruntime), pytesseract fallback.
+    """OCR an image via RapidOCR v3 (`rapidocr` package), pytesseract fallback.
 
     Returns {"text", "engine", "confidence"}. Both engines are optional:
     with neither installed the result is empty text, engine "none" —
-    never an exception.
+    never an exception. (The legacy `rapidocr-onnxruntime` package went
+    stale in Jan 2025; its successor `rapidocr` 3.x is current.)
     """
     data = img_bytes or b""
     if not data:
         return {"text": "", "engine": "none", "confidence": 0.0}
     try:
-        from rapidocr_onnxruntime import RapidOCR
-        engine = RapidOCR()
-        try:
-            result, _elapse = engine(data)
-        except Exception:
-            from PIL import Image as _PILImage
-            import numpy as _np
-            arr = _np.array(_PILImage.open(io.BytesIO(data)).convert("RGB"))
-            result, _elapse = engine(arr)
-        lines, confs = [], []
-        for item in result or []:
-            try:
-                lines.append(str(item[1]))
-                confs.append(float(item[2]))
-            except Exception:
-                continue
-        avg = sum(confs) / len(confs) if confs else 0.0
-        return {"text": "\n".join(lines), "engine": "rapidocr",
+        from rapidocr import RapidOCR  # v3 API: RapidOCROutput(.txts/.scores)
+        output = RapidOCR()(data)
+        txts = [str(t) for t in (getattr(output, "txts", None) or [])]
+        scores = [float(s) for s in (getattr(output, "scores", None) or [])]
+        avg = sum(scores) / len(scores) if scores else 0.0
+        return {"text": "\n".join(txts), "engine": "rapidocr",
                 "confidence": round(avg, 4)}
     except Exception:
-        log.debug("suppressed exception (law-4c)", exc_info=True)
+        log.debug("rapidocr v3 engine unavailable", exc_info=True)
     try:
         import pytesseract  # type: ignore
         from PIL import Image as _PILImage2

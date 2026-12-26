@@ -156,3 +156,22 @@ covers the §A.7 recording requirement instead.
 
 Verification: full suite exit 0 (273 prior + 18 Pass-5 tests), harness
 13/13 PASS, `verify_install.py` 14 passed.
+
+## Addendum 2 — Pass 6 (Dec-2026 upgrade)
+
+Blueprint revised in place (`docs/blueprint/vireon_gold_master_2027.md`,
+"Revision 2026-12-26"). Headline corrections to the Dec-2025 text:
+patchright >=1.66.1 confirmed phantom (1.64.4 is latest, Nov 2026);
+Python 3.15.0 shipped Oct 2026 but capped locally by missing
+onnxruntime cp315 wheels → 3.14 primary; Scrapling 0.5.4 (orjson
+removed after CVE disclosure); rapidocr-onnxruntime replaced by
+rapidocr 3.10.1; Arti 2.7.0 is a drop-in TorManager candidate and
+PoW327 is implemented-but-experimental upstream; sqlite-vec DiskANN
+still alpha-only (0.1.10-alpha.4) so 0.1.9 stands; potion-retrieval-32M
+is now the preferred Model2Vec weights; RLM v3 paper + async sub-call
+results adopted as design (parallel gather, max_subcalls) without
+adopting the rlms sandbox library. 5 pins bumped after pip-check
+verification; 5 "latest" pins rejected on resolver evidence
+(tokenizers/mpmath/pyee/snowballstemmer/xxhash/google-ai-generativelanguage);
+6 bumps deferred to the 3.14 host (sandbox is Python 3.11.2 and cannot
+reach GitHub release assets — flagged, not bluffed).

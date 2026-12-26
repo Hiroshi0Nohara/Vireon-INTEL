@@ -21,6 +21,7 @@ import logging
 log = logging.getLogger(__name__)
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Dict, List, Optional
 
 from core.research.context import estimate_tokens
@@ -157,12 +158,18 @@ def classify_epistemic(passage: Dict, contradicted: bool = False) -> str:
 class RLMSynthesizer:
     def __init__(self, llm: Callable[[List[Dict]], str], retriever=None,
                  max_calls: int = 5, context_window: int = 32768,
-                 output_reserve: int = 4096, system_reserve: int = 512):
+                 output_reserve: int = 4096, system_reserve: int = 512,
+                 max_subcalls: int = 8):
         if llm is None:
             raise ValueError("RLMSynthesizer requires an llm callable")
         self.llm = llm
         self.retriever = retriever
         self.max_calls = max(1, int(max_calls))
+        # Hard guard against sub-call explosion (the Dec-2026 RLM
+        # literature's headline failure mode: models launching a sub-call
+        # per input line). Planner output is already capped at 4 lines;
+        # this bounds ANY caller-supplied fan-out.
+        self.max_subcalls = max(1, int(max_subcalls))
         self.budget = ProviderBudget(context_window=int(context_window),
                                      output_reserve=int(output_reserve),
                                      system_reserve=int(system_reserve))
@@ -196,9 +203,20 @@ class RLMSynthesizer:
             return list(passages)
         if self.retriever is None:
             return []
+        queries = list(sub_queries)[: self.max_subcalls]
+        if len(queries) < len(sub_queries):
+            log.debug("sub-call budget: truncated %d -> %d sub-queries",
+                      len(sub_queries), len(queries))
+        # Async fan-out (Dec-2026 RLM latency lesson): independent
+        # retrievals run in parallel. Results are collected in query
+        # order (pool.map preserves order), so the merge stays
+        # deterministic regardless of completion order.
+        with ThreadPoolExecutor(max_workers=min(4, len(queries) or 1)) as pool:
+            per_query = list(pool.map(
+                lambda q: self.retriever.retrieve(q, top_k=12), queries))
         merged: Dict[int, Dict] = {}
-        for q in sub_queries:
-            for hit in self.retriever.retrieve(q, top_k=12):
+        for hits in per_query:
+            for hit in hits or []:
                 pid = int(hit["passage_id"])
                 if pid not in merged or hit.get("score", 0) > merged[pid].get("score", 0):
                     merged[pid] = hit
