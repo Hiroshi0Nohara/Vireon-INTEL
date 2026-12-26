@@ -19,6 +19,10 @@ a `document_diffs` row. Passages carry exact byte offsets into the stored
 markdown. Dual FTS5: unicode61 (general) + trigram (exact substrings).
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import hashlib
 import os
 import sqlite3
@@ -122,12 +126,12 @@ def _compress(raw: bytes) -> bytes:
         from compression import zstd  # Python 3.14+
         return zstd.compress(raw)
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     try:
         import zstandard
         return zstandard.ZstdCompressor().compress(raw)
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     import zlib
     return zlib.compress(raw)
 
@@ -137,12 +141,12 @@ def _decompress(blob: bytes) -> bytes:
         from compression import zstd
         return zstd.decompress(blob)
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     try:
         import zstandard
         return zstandard.ZstdDecompressor().decompress(blob, max_output_size=1 << 26)
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     import zlib
     return zlib.decompress(blob)
 

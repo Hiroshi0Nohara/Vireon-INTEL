@@ -13,6 +13,10 @@ Channels (RRF-fused, k=60):
 Weights: bm25 1.0, trigram 1.0, vec 1.2, sag2 0.8.
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import hashlib
 import math
 import re
@@ -61,6 +65,31 @@ class HashingEmbedder:
         return [v / norm for v in vec]
 
 
+class SparseStaticEmbedder(HashingEmbedder):
+    """Sparse static embedder (blueprint SparseStaticModel shimmer lane).
+
+    Same deterministic feature hashing as HashingEmbedder, but exposes
+    sparse {index: weight} encodings so a sparse channel can be fused
+    beside the dense vec channel without any model download. When a
+    real Model2Vec static model is present, prefer Model2VecEmbedder;
+    this is the zero-download sparse fallback with an identical API.
+    """
+
+    def encode_sparse(self, texts: Sequence[str]) -> List[Dict[int, float]]:
+        out: List[Dict[int, float]] = []
+        for text in texts:
+            vec = self.encode_one(text)
+            out.append({i: v for i, v in enumerate(vec) if v != 0.0})
+        return out
+
+    def encode_sparse_one(self, text: str) -> Dict[int, float]:
+        return self.encode_sparse([text])[0]
+
+
+def sparse_embedder(dim: int = 384) -> SparseStaticEmbedder:
+    return SparseStaticEmbedder(dim=dim)
+
+
 class Model2VecEmbedder:
     """StaticModel (potion/blink 8M) embedder, lazy-loaded from disk."""
 
@@ -98,7 +127,7 @@ def default_embedder(prefer_model_path: str = "models/blink-8M"):
             emb._load()
             return emb
         except Exception:
-            pass
+            log.debug("suppressed exception (law-4c)", exc_info=True)
     return HashingEmbedder()
 
 
@@ -153,7 +182,7 @@ class HybridRetriever:
             try:
                 vec_rows = {r[0] for r in conn.execute("SELECT rowid FROM passage_vecs").fetchall()}
             except Exception:
-                pass
+                log.debug("suppressed exception (law-4c)", exc_info=True)
         todo = [(pid, txt) for pid, txt in rows if pid not in vec_rows]
         if todo:
             vectors = self.embedder.encode([t for _, t in todo])
@@ -193,8 +222,14 @@ class HybridRetriever:
         return [int(h["passage_id"]) for h in hits]
 
     def _entity_hop(self, seed_ids: List[int], hops: int = 2,
-                    beam: int = 24) -> List[int]:
-        """SAG2: expand seed passages through shared entities (2 hops)."""
+                    beam: int = 100, idf_damping: bool = True) -> List[int]:
+        """SAG2: expand seed passages through shared entities (2 hops).
+
+        Entities are ordered by IDF (rarer first) when `idf_damping` is
+        on — document frequency comes from the entities table — so the
+        beam (blueprint default 100) is spent on discriminative entities
+        rather than ubiquitous ones present on every page.
+        """
         from entities_dedup import extract_entities
         seen = list(dict.fromkeys(seed_ids))
         frontier = list(seen)
@@ -204,13 +239,27 @@ class HybridRetriever:
                 row = conn.execute("SELECT text FROM passages WHERE id=?", (pid,)).fetchone()
                 if row:
                     texts[pid] = row[0]
+            total_passages = conn.execute(
+                "SELECT COUNT(*) FROM passages").fetchone()[0] or 1
         for _hop in range(hops):
             entities = set()
             for txt in texts.values():
                 for e in extract_entities(txt):
                     entities.add(e["value"])
+            entities = list(entities)
+            if idf_damping and entities:
+                marks = ",".join("?" * len(entities))
+                with self.db.connect() as conn:
+                    dfs = {v: c for v, c in conn.execute(
+                        f"SELECT value, COUNT(DISTINCT passage_id) FROM entities"
+                        f" WHERE value IN ({marks}) GROUP BY value",
+                        entities).fetchall()}
+                def _idf(ent: str) -> float:
+                    return math.log((total_passages + 1.0)
+                                    / (float(dfs.get(ent, 0)) + 1.0)) + 1.0
+                entities.sort(key=lambda e: (-_idf(e), e))
             new_ids: List[int] = []
-            for ent in list(entities)[:beam]:
+            for ent in entities[:beam]:
                 q = _trigram_query(ent) if len(ent) >= 3 else _fts_query(ent)
                 if q == '""':
                     continue
@@ -234,6 +283,50 @@ class HybridRetriever:
                     if row:
                         texts[pid] = row[0]
         return seen[len(seed_ids):]
+
+    # -- public RLM-tool surface -----------------------------------------------------
+    def sag2_expand(self, seed_ids: List[int], hops: int = 2,
+                    beam: int = 100) -> List[Dict]:
+        """Tool `sag2_expand`: 2-hop entity expansion → passage records."""
+        ids = self._entity_hop([int(i) for i in seed_ids], hops=hops, beam=beam)
+        return self.fetch_passages(ids)
+
+    def fetch_passages(self, passage_ids: List[int], limit: int = 48) -> List[Dict]:
+        """Tool `fetch_passages`: passage records by id."""
+        out: List[Dict] = []
+        with self.db.connect() as conn:
+            for pid in list(passage_ids)[:int(limit)]:
+                row = conn.execute(
+                    "SELECT p.id, p.doc_id, p.text, d.url FROM passages p"
+                    " JOIN documents d ON d.id=p.doc_id WHERE p.id=?",
+                    (int(pid),)).fetchone()
+                if row:
+                    out.append({"passage_id": row[0], "doc_id": row[1],
+                                "text": row[2], "url": row[3]})
+        return out
+
+    def service_history(self, target: str, limit: int = 50) -> List[Dict]:
+        """Tool `get_service_history`: document/version history for an
+        onion host or URL fragment (newest first, with version counts)."""
+        needle = (target or "").strip()
+        if not needle:
+            return []
+        hosts = re.findall(r"[a-z2-7]{56}\.onion", needle, re.I)
+        like = f"%{hosts[0] if hosts else needle}%"
+        out: List[Dict] = []
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                "SELECT id, url, fetched_at, sha256 FROM documents"
+                " WHERE url LIKE ? ORDER BY fetched_at DESC LIMIT ?",
+                (like, int(limit))).fetchall()
+            for doc_id, url, fetched_at, sha in rows:
+                versions = conn.execute(
+                    "SELECT COUNT(*) FROM documents WHERE url=?",
+                    (url,)).fetchone()[0]
+                out.append({"doc_id": doc_id, "url": url,
+                            "fetched_at": fetched_at, "sha256": sha,
+                            "versions": int(versions)})
+        return out
 
     # -- combined -------------------------------------------------------------------
     def retrieve(self, query: str, top_k: int = 12) -> List[Dict]:

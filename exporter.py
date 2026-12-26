@@ -18,6 +18,10 @@ Backup/restore:
     raises ValueError with the live DB untouched.
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import csv
 import hashlib
 import html as html_lib
@@ -49,7 +53,7 @@ def _maybe_decompress(blob) -> Optional[bytes]:
         import zstandard
         return zstandard.ZstdDecompressor().decompress(bytes(blob))
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     try:
         import zlib
         return zlib.decompress(bytes(blob))

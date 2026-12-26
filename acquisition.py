@@ -21,6 +21,10 @@ Parsing is `forum_parser` (Scrapling recipes + bs4 fallback); PDFs go
 through pypdf text extraction.
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import asyncio
 import json
 import time
@@ -93,14 +97,82 @@ async def httpx_transport(url: str, proxy_url: Optional[str] = None,
         return FetchResult(ok=False, url=url, error=f"{type(exc).__name__}: {exc}")
 
 
+async def scrapling_transport(url: str, proxy_url: Optional[str] = None,
+                              cookies_json: Optional[str] = None,
+                              timeout_s: float = 30.0) -> FetchResult:
+    """Tier-1 transport: real Scrapling FetcherSession.
+
+    Scrapling's fetcher API is synchronous, so the fetch runs in the
+    default executor; the acquisition loop stays async. Response uses
+    `.status` / `.body` (bytes) per the installed Scrapling version.
+    """
+    def _fetch() -> FetchResult:
+        try:
+            from scrapling.fetchers import FetcherSession
+        except Exception as exc:
+            return FetchResult(ok=False, url=url,
+                               error=f"scrapling unavailable: {type(exc).__name__}: {exc}")
+        cookies = _cookies_to_dict(cookies_json)
+        kwargs = {"timeout": timeout_s, "follow_redirects": True}
+        if proxy_url:
+            kwargs["proxy"] = proxy_url
+        try:
+            with FetcherSession(**kwargs) as session:
+                resp = session.get(url, cookies=cookies or None)
+            body = resp.body
+            if not isinstance(body, (bytes, bytearray)):
+                body = bytes(body or b"")
+            try:
+                headers = dict(getattr(resp, "headers", None) or {})
+            except Exception:
+                headers = {}
+            return FetchResult(
+                ok=200 <= int(resp.status) < 400, status=int(resp.status), url=url,
+                final_url=getattr(resp, "url", url) or url,
+                content_type=str(headers.get("content-type", "") or ""),
+                body=bytes(body), headers={str(k): str(v) for k, v in headers.items()})
+        except Exception as exc:
+            return FetchResult(ok=False, url=url,
+                               error=f"{type(exc).__name__}: {exc}")
+
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, _fetch)
+
+
+async def default_transport(url: str, proxy_url: Optional[str] = None,
+                            cookies_json: Optional[str] = None,
+                            timeout_s: float = 30.0) -> FetchResult:
+    """Tier-1 Scrapling with httpx fallback on engine-level failure only.
+
+    An HTTP response (even an error status) is a real answer and passes
+    through untouched; only a transport/engine exception falls back.
+    """
+    result = await scrapling_transport(url, proxy_url, cookies_json, timeout_s)
+    if result.error:
+        return await httpx_transport(url, proxy_url, cookies_json, timeout_s)
+    return result
+
+
 class AcquisitionEngine:
     def __init__(self, db: GoldDB, transport: Optional[Callable] = None,
                  tor_manager=None, browser_engine=None,
                  max_depth: int = 2, workers: int = 4,
                  park_seconds: float = 30.0, lease_s: float = LEASE_S,
-                 on_challenge: Optional[Callable[[str, str], Awaitable[Optional[str]]]] = None):
+                 on_challenge: Optional[Callable[[str, str], Awaitable[Optional[str]]]] = None,
+                 on_event: Optional[Callable[[Dict], None]] = None,
+                 queue_maxsize: int = 10000):
         self.db = db
-        self.transport = transport or httpx_transport
+        # Tier-1 Scrapling (httpx fallback inside default_transport);
+        # injected transports (tests / unlocked worker) still win.
+        self.transport = transport or default_transport
+        self.on_event = on_event
+        self.queue_maxsize = max(1, int(queue_maxsize))
+        with self.db.connect() as conn:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS host_health (host TEXT PRIMARY KEY,"
+                " failures INTEGER NOT NULL DEFAULT 0, dead_until REAL,"
+                " updated_at REAL)")
+            conn.commit()
         self.tor = tor_manager
         self.browser = browser_engine
         self.max_depth = int(max_depth)
@@ -111,7 +183,8 @@ class AcquisitionEngine:
         self._depth: Dict[str, int] = {}
         self._seed_hosts: set = set()
         self.stats = {"fetched": 0, "stored_new": 0, "stored_dup": 0,
-                      "parked": 0, "challenged": 0, "failed": 0, "pdf": 0}
+                      "parked": 0, "challenged": 0, "failed": 0, "pdf": 0,
+                      "document": 0, "dead_host_skipped": 0, "queue_dropped": 0}
 
     # -- frontier helpers (raw SQL over GoldDB schema) -------------------------
     def _host_of(self, url: str) -> str:
@@ -149,6 +222,7 @@ class AcquisitionEngine:
         with self.db.connect() as conn:
             conn.execute(f"UPDATE frontier SET {', '.join(cols)} WHERE url=?", params)
             conn.commit()
+        self._emit("frontier.state", url=url, state=state)
 
     def _domain_cookies(self, host: str) -> Optional[str]:
         with self.db.connect() as conn:
@@ -165,6 +239,54 @@ class AcquisitionEngine:
                 " updated_at=excluded.updated_at",
                 (host, int(epoch), cookies_json, time.time()))
             conn.commit()
+
+    # -- dead-host guillotine + events + priority --------------------------------
+    def _emit(self, type_: str, **kw) -> None:
+        if self.on_event is not None:
+            try:
+                self.on_event({"type": type_, "ts": time.time(), **kw})
+            except Exception:
+                return
+
+    def _host_dead_until(self, host: str) -> Optional[float]:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT dead_until FROM host_health WHERE host=?", (host,)).fetchone()
+        return row[0] if row and row[0] else None
+
+    def _record_host_success(self, host: str) -> None:
+        with self.db.connect() as conn:
+            conn.execute(
+                "INSERT INTO host_health (host, failures, dead_until, updated_at)"
+                " VALUES (?, 0, NULL, ?) ON CONFLICT(host) DO UPDATE SET"
+                " failures=0, dead_until=NULL, updated_at=excluded.updated_at",
+                (host, time.time()))
+            conn.commit()
+
+    def _record_host_failure(self, host: str) -> None:
+        now = time.time()
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT failures FROM host_health WHERE host=?", (host,)).fetchone()
+            failures = ((row[0] if row else 0) or 0) + 1
+            dead_until = now + min(3600.0, 30.0 * (2 ** min(failures, 7)))
+            conn.execute(
+                "INSERT INTO host_health (host, failures, dead_until, updated_at)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT(host) DO UPDATE SET"
+                " failures=excluded.failures, dead_until=excluded.dead_until,"
+                " updated_at=excluded.updated_at",
+                (host, failures, dead_until, now))
+            conn.commit()
+
+    @staticmethod
+    def compute_priority(depth: int = 0, host_failures: int = 0,
+                         parked: bool = False) -> float:
+        """Blueprint priority formula (deterministic): shallower and
+        healthier hosts first; parked rows resume slightly ahead."""
+        p = 100.0 - (10.0 * int(depth)) - (5.0 * int(host_failures))
+        if parked:
+            p += 2.0
+        return max(0.0, p)
 
     def save_recipe(self, host: str, recipe: Dict, source: str = "learned") -> None:
         forum_parser.save_recipe(self.db, host, recipe, source=source)
@@ -215,6 +337,14 @@ class AcquisitionEngine:
         host = self._host_of(url)
         depth = self._depth.get(url, 0)
         now = time.time()
+        dead_until = self._host_dead_until(host)
+        if dead_until and dead_until > now:
+            # Guillotine: host is in exponential cooldown; park without
+            # touching the network and resume when the cooldown ends.
+            self.stats["dead_host_skipped"] += 1
+            self._set_state(url, "PARKED", resume_at=dead_until, lease=None,
+                            error="dead-host cooldown (guillotine)")
+            return "PARKED"
         cookies_json = self._domain_cookies(host)
         self._set_state(url, "FETCHING", lease=now + self.lease_s)
         result = await self._fetch(url, host, cookies_json)
@@ -242,17 +372,26 @@ class AcquisitionEngine:
 
         if not result.ok or not result.body:
             self.stats["failed"] += 1
+            self._record_host_failure(host)
             self._set_state(url, "FAILED", error=result.error or f"HTTP {result.status}",
                             lease=None)
             return "FAILED"
         self.stats["fetched"] += 1
+        self._record_host_success(host)
 
-        # PDF path
-        if forum_parser.is_pdf(url, result.content_type):
-            text = forum_parser.parse_pdf(result.body)
-            self.stats["pdf"] += 1
-            stored = self.db.add_document(url, text or f"[PDF no text extracted: {url}]")
+        # Non-HTML document path (PDF / txt / JSON / CSV / XML / image-OCR)
+        _doc_kind = forum_parser.detect_document_kind(url, result.content_type, result.body)
+        if _doc_kind != "html":
+            doc = forum_parser.parse_document(result.body, url, result.content_type)
+            if _doc_kind == "pdf":
+                self.stats["pdf"] += 1
+            else:
+                self.stats["document"] += 1
+            text = doc["text"] or f"[{_doc_kind} no text extracted: {url}]"
+            stored = self.db.add_document(url, text, raw_html=result.body)
             self.stats["stored_new" if stored["is_new"] else "stored_dup"] += 1
+            self._emit("document.stored", url=url, kind=_doc_kind,
+                       is_new=stored["is_new"])
             self._set_state(url, "DONE", lease=None)
             return "DONE"
 
@@ -277,7 +416,8 @@ class AcquisitionEngine:
         if depth < self.max_depth:
             for link in parsed.links:
                 if self._accept_child(link, host):
-                    self.enqueue(link, depth=depth + 1, priority=90.0 - depth)
+                    self.enqueue(link, depth=depth + 1,
+                                 priority=self.compute_priority(depth=depth + 1))
         self._set_state(url, "DONE", lease=None)
         return "DONE"
 
@@ -285,7 +425,7 @@ class AcquisitionEngine:
     async def run(self, timeout_s: float = 300.0) -> Dict:
         self.db.recover_stale_leases()
         deadline = time.time() + timeout_s
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue = asyncio.Queue(maxsize=self.queue_maxsize)
 
         def _drain_now() -> int:
             now = time.time()
@@ -295,9 +435,16 @@ class AcquisitionEngine:
                     " OR (state='PARKED' AND (resume_at IS NULL OR resume_at<=?))"
                     " ORDER BY priority DESC, created_at ASC", (now,)).fetchall()
             urls = [r[0] for r in rows]
+            queued = 0
             for u in urls:
-                queue.put_nowait(u)
-            return len(urls)
+                try:
+                    queue.put_nowait(u)
+                    queued += 1
+                except asyncio.QueueFull:
+                    self.stats["queue_dropped"] += 1
+                    self._emit("queue.dropped", url=u)
+                    break
+            return queued
 
         async def _worker() -> None:
             while True:
@@ -313,7 +460,7 @@ class AcquisitionEngine:
                         self._set_state(url, "FAILED",
                                         error=f"{type(exc).__name__}: {exc}", lease=None)
                     except Exception:
-                        pass
+                        log.debug("suppressed exception (law-4c)", exc_info=True)
                 finally:
                     queue.task_done()
 

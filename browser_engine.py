@@ -15,6 +15,10 @@ Design contract:
     challenge test clears or the timeout expires, then captures cookies.
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import json
 import time
 from dataclasses import dataclass
@@ -26,7 +30,7 @@ DEFAULT_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 
 
 class BrowserUnavailableError(RuntimeError):
-    pass
+    """Raised when no browser driver/binary is available."""
 
 
 @dataclass
@@ -37,6 +41,10 @@ class BrowserConfig:
     context_lifetime_s: float = 900.0
     user_agent: str = DEFAULT_UA
     solve_timeout_s: float = 180.0
+    record_requests: bool = True      # capture per-page network responses
+    max_network_entries: int = 1000   # ring cap for the network log
+    disable_webrtc: bool = True       # no UDP leak past the Tor proxy
+    disable_quic: bool = True
 
 
 class _PatchrightSession:
@@ -50,13 +58,44 @@ class _PatchrightSession:
                 "patchright is not installed; run: pip install patchright "
                 "&& patchright install chromium") from exc
         self._pw = sync_playwright().start()
-        self._browser = self._pw.chromium.launch(headless=config.headless,
-                                                  args=["--no-first-run"])
+        args = ["--no-first-run"]
+        if config.disable_webrtc:
+            # UDP/WebRTC must never bypass the Tor proxy.
+            args.append("--force-webrtc-ip-handling-policy=disable_non_proxied_udp")
+        if config.disable_quic:
+            args.append("--disable-quic")
+        self._browser = self._pw.chromium.launch(headless=config.headless, args=args)
         self._context = self._browser.new_context(user_agent=config.user_agent)
+        self.network_log: List[Dict] = []
+        self._self_recorders = True  # engine must not double-attach
+        self._max_network = max(1, int(config.max_network_entries))
         self._page = self._context.new_page()
+        if config.record_requests:
+            self._attach_recorder(self._page)
+
+    def _attach_recorder(self, page) -> None:
+        try:
+            page.on("response", self._on_response)
+        except Exception:
+            return
+
+    def _on_response(self, response) -> None:
+        try:
+            req = getattr(response, "request", None)
+            self.network_log.append({
+                "url": getattr(response, "url", "") or "",
+                "status": getattr(response, "status", 0),
+                "resource_type": getattr(req, "resource_type", "") if req else "",
+            })
+            while len(self.network_log) > self._max_network:
+                self.network_log.pop(0)
+        except Exception:
+            return
 
     def new_page(self):
         self._page = self._context.new_page()
+        if hasattr(self, "network_log"):
+            self._attach_recorder(self._page)
         return self._page
 
     def cookies(self) -> List[Dict]:
@@ -70,11 +109,11 @@ class _PatchrightSession:
             try:
                 obj.close()
             except Exception:
-                pass
+                log.debug("suppressed exception (law-4c)", exc_info=True)
         try:
             self._pw.stop()
         except Exception:
-            pass
+            log.debug("suppressed exception (law-4c)", exc_info=True)
 
 
 class BrowserEngine:
@@ -93,6 +132,7 @@ class BrowserEngine:
         self._context_pages = 0
         self._context_bytes = 0
         self.recycled = 0
+        self._captured_network: List[Dict] = []
 
     # -- session lifecycle ----------------------------------------------------
     def _ensure_session(self):
@@ -105,7 +145,33 @@ class BrowserEngine:
             self._page = self._session.new_page()
             self._pages_created += 1
             self._context_pages += 1
+            self._maybe_attach_recorder(self._page)
         return self._session
+
+    def _maybe_attach_recorder(self, page) -> None:
+        """Attach a response recorder unless the session self-records
+        (real Patchright sessions attach their own; fakes don't)."""
+        if not self.config.record_requests:
+            return
+        if getattr(self._session, "_self_recorders", False):
+            return
+        try:
+            page.on("response", self._on_page_response)
+        except Exception:
+            return
+
+    def _on_page_response(self, response) -> None:
+        try:
+            req = getattr(response, "request", None)
+            self._captured_network.append({
+                "url": getattr(response, "url", "") or "",
+                "status": getattr(response, "status", 0),
+                "resource_type": getattr(req, "resource_type", "") if req else "",
+            })
+            while len(self._captured_network) > max(1, int(self.config.max_network_entries)):
+                self._captured_network.pop(0)
+        except Exception:
+            return
 
     def should_recycle(self) -> bool:
         if self._session is None:
@@ -119,7 +185,7 @@ class BrowserEngine:
             try:
                 self._session.close()
             except Exception:
-                pass
+                log.debug("suppressed exception (law-4c)", exc_info=True)
             self.recycled += 1
         self._session = None
         self._page = None
@@ -137,7 +203,22 @@ class BrowserEngine:
         self._pages_created += 1
         self._context_pages += 1
         self._page = page
+        self._maybe_attach_recorder(page)
         return page
+
+    @property
+    def network_log(self) -> List[Dict]:
+        """Responses captured by the active session (record_requests):
+        the session's own log plus any engine-attached captures."""
+        own = list(getattr(self._session, "network_log", []) or [])
+        return own + list(self._captured_network)
+
+    def pop_network_log(self) -> List[Dict]:
+        log = self.network_log
+        sess = self._session
+        if sess is not None and hasattr(sess, "network_log"):
+            sess.network_log = []
+        return log
 
     # -- navigation ------------------------------------------------------------
     def navigate(self, url: str, page=None) -> Dict:
@@ -209,6 +290,10 @@ class BrowserEngine:
             "headless": self.config.headless,
             "max_pages_per_context": self.config.max_pages_per_context,
             "max_page_mb": self.config.max_page_mb,
+            "record_requests": self.config.record_requests,
+            "network_entries": len(self.network_log),
+            "disable_webrtc": self.config.disable_webrtc,
+            "disable_quic": self.config.disable_quic,
         }
 
     def close(self) -> None:
@@ -216,6 +301,6 @@ class BrowserEngine:
             try:
                 self._session.close()
             except Exception:
-                pass
+                log.debug("suppressed exception (law-4c)", exc_info=True)
         self._session = None
         self._page = None

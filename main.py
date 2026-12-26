@@ -241,12 +241,22 @@ def _run_research_job(state: AppState, job: dict) -> None:
         # ---- Phase 2: live onion deepening ----------------------------------
         scope = (job.get("scope") or "Live+Local").lower()
         depth_key = (job.get("depth") or "Deep").lower()
-        if scope != "local-only":
+        _specific = scope.startswith("specific")
+        _site_url = (job.get("site_url") or "").strip()
+        if _specific and not _site_url:
+            _job_event(state, job, "crawl.skipped",
+                       {"reason": "specific-site scope without site_url"})
+        if scope != "local-only" and not (_specific and not _site_url):
             seed_urls = []
-            for p in passages:
-                for e in extract_entities(p.get("text") or ""):
-                    if e["kind"] == "onion_v3":
-                        seed_urls.append(f"http://{e['value']}/")
+            if _specific:
+                if not _site_url.startswith(("http://", "https://")):
+                    _site_url = "http://" + _site_url
+                seed_urls.append(_site_url)
+            else:
+                for p in passages:
+                    for e in extract_entities(p.get("text") or ""):
+                        if e["kind"] == "onion_v3":
+                            seed_urls.append(f"http://{e['value']}/")
             if seed_urls:
                 from acquisition import AcquisitionEngine
                 engine = AcquisitionEngine(
@@ -311,7 +321,7 @@ def _run_research_job(state: AppState, job: dict) -> None:
                     (job["status"], time.time(), job["research_id"]))
                 conn.commit()
         except Exception:
-            pass
+            logger.debug("suppressed exception (law-4c)", exc_info=True)
 
 
 def _get_job(state: AppState, research_id: str):
@@ -365,6 +375,8 @@ def _app_with_state(state: AppState):
         job = {
             "research_id": research_id, "query": query,
             "scope": payload.get("scope", "Live+Local"),
+            "site_url": payload.get("site_url") or payload.get("target_url")
+            or payload.get("site") or "",
             "depth": payload.get("depth", "Deep"),
             "status": "queued", "events": [], "answer": "",
             "sources": [], "citations": [], "doc_ids": [],
@@ -380,7 +392,7 @@ def _app_with_state(state: AppState):
                     (query, research_id, time.time(), time.time()))
                 conn.commit()
         except Exception:
-            pass
+            logger.debug("suppressed exception (law-4c)", exc_info=True)
         threading.Thread(target=_run_research_job, args=(state, job),
                          daemon=True).start()
         return {"research_id": research_id, "status": "queued"}
@@ -664,7 +676,7 @@ def _app_with_state(state: AppState):
             frontier_states = {r["state"]: r["n"] for r in _db_rows(
                 "SELECT state, COUNT(*) AS n FROM frontier GROUP BY state")}
         except Exception:
-            pass
+            logger.debug("suppressed exception (law-4c)", exc_info=True)
         return {
             "version": VERSION,
             "uptime_s": round(time.time() - state._started_at, 1),
@@ -775,12 +787,28 @@ def _unlock_worker(state: AppState, host: str, url: str) -> None:
                 " WHERE host=? AND state IN ('CHALLENGE','PARKED')", (host,))
             conn.commit()
         burst = len(rows)
-        if burst:
+        # Form-search warm burst: if the unlocked page exposes a public
+        # search form, submit it once (host label as probe term) so
+        # search-gated sub-boards enter the frontier warm.
+        form_search_urls = []
+        try:
+            from core.research.form_traversal import FormTraversal
+            _form = FormTraversal().find_search_form(result.get("html") or "", url)
+            if _form and _form.get("fields"):
+                _sub = FormTraversal().build_submission(
+                    _form, host.split(".")[0] or "index")
+                if _sub.get("url"):
+                    form_search_urls.append(_sub["url"])
+                    eng.enqueue(_sub["url"], depth=1)
+        except Exception:
+            form_search_urls = []
+        if burst or form_search_urls:
             eng.run_sync(timeout_s=120.0)
         state.unlock_log[host] = {
             "solved": bool(result.get("solved")), "url": url,
             "cookies": len(result.get("cookies") or []),
-            "burst_requeued": burst, "finished_at": time.time()}
+            "burst_requeued": burst, "form_search_urls": form_search_urls,
+            "finished_at": time.time()}
     except Exception as exc:
         state.unlock_log[host] = {"solved": False, "url": url,
                                   "error": f"{type(exc).__name__}: {exc}",
@@ -922,7 +950,7 @@ async def main(argv=None):
         print("Some modules may not be available. Continuing with gold modules...")
 
         async def init_database():  # type: ignore
-            pass
+            return None  # legacy fallback stub: DB init is a no-op here
 
     parser = argparse.ArgumentParser(
         description='Vireon-INTEL: AI-Powered Dark Web OSINT Tool Suite'

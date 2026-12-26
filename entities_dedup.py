@@ -8,6 +8,10 @@ changed-entity detection. No network, no LLM, no third-party requirement:
 mmh3 is used when installed, with a pure-Python MurmurHash3 fallback.
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import base64
 import hashlib
 import math
@@ -139,7 +143,7 @@ def mmh3_32(data: bytes, seed: int = 0) -> int:
         import mmh3
         return int(mmh3.hash(data, seed, signed=False))
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     from core.analyzers.favicon_hash import _mmh3_32 as _pure_mm3  # repo fallback
     return int(_pure_mm3(data, seed))
 

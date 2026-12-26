@@ -1,0 +1,5 @@
+Place the Tor Expert Bundle here on the Windows build machine:
+  bin/tor/tor.exe            (fallback: bin/tor.exe)
+  bin/data/geoip             (GeoIP db files from the bundle)
+build_nuitka.ps1 verifies tor.exe before compiling. The binaries are
+intentionally not committed to the repository.

@@ -17,6 +17,10 @@ production uses psutil. Missing psutil degrades to a no-op sampler
 (bounds reported as unknown, action always "proceed" with a reason).
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import os
 import time
 from collections import deque
@@ -35,6 +39,21 @@ MODES: Dict[str, ModeCaps] = {
     "active": ModeCaps(rss_gb=4.5, cpu_pct=65.0),
     "background": ModeCaps(rss_gb=2.5, cpu_pct=30.0),
 }
+
+# Named retention profiles (blueprint retention policies). WARNING-ONLY:
+# profiles tune warning thresholds + operator guidance; the governor
+# NEVER deletes, truncates, or vacuums evidence under any profile.
+RETENTION_PROFILES: Dict[str, Dict] = {
+    "Conservative":   {"free_warn_gb": 10.0, "db_warn_gb": 1.0,
+                       "guidance": "export aggressively; keep >= 10GB free"},
+    "Balanced":       {"free_warn_gb": 5.0,  "db_warn_gb": 2.0,
+                       "guidance": "export cold investigations as the DB grows"},
+    "Research-Heavy": {"free_warn_gb": 2.0,  "db_warn_gb": 5.0,
+                       "guidance": "keep everything local; warn only near-full disk"},
+    "Archive-First":  {"free_warn_gb": 1.0,  "db_warn_gb": 10.0,
+                       "guidance": "archive bundles first; DB growth is expected"},
+}
+DEFAULT_RETENTION_PROFILE = "Balanced"
 
 GB = 1024.0 ** 3
 
@@ -70,8 +89,12 @@ def _psutil_sampler() -> Dict:
 class ResourceGovernor:
     def __init__(self, mode: str = "active", data_dir: str = "data",
                  sampler: Optional[Callable[[], Dict]] = None,
-                 cpu_window: int = 6):
+                 cpu_window: int = 6,
+                 retention_profile: str = DEFAULT_RETENTION_PROFILE):
         self.mode = mode if mode in MODES else "active"
+        self.retention_profile = (retention_profile
+                                  if retention_profile in RETENTION_PROFILES
+                                  else DEFAULT_RETENTION_PROFILE)
         self.data_dir = Path(data_dir)
         self._sampler = sampler or _psutil_sampler
         self._cpu_samples: deque = deque(maxlen=max(1, int(cpu_window)))
@@ -79,7 +102,7 @@ class ResourceGovernor:
         try:
             self._sampler()
         except Exception:
-            pass
+            log.debug("suppressed exception (law-4c)", exc_info=True)
         self._last_state: Optional[ResourceState] = None
 
     def set_mode(self, mode: str) -> str:
@@ -198,14 +221,32 @@ class ResourceGovernor:
             "free_space_gb": self._disk_free_gb(),
         }
 
-    def retention_warnings(self, free_warn_gb: float = 5.0,
-                           db_warn_gb: float = 2.0) -> List[str]:
+    def set_retention_profile(self, name: str) -> str:
+        if name in RETENTION_PROFILES:
+            self.retention_profile = name
+        return self.retention_profile
+
+    def retention_profile_info(self) -> Dict:
+        info = dict(RETENTION_PROFILES[self.retention_profile])
+        info["name"] = self.retention_profile
+        return info
+
+    def retention_warnings(self, free_warn_gb: Optional[float] = None,
+                           db_warn_gb: Optional[float] = None) -> List[str]:
         """WARNING-ONLY retention policy.
 
-        Reports disk pressure; deletion is a human decision. This method
-        (and the whole governor) never deletes, truncates, or vacuums
-        evidence silently — callers surface warnings to the operator.
+        Reports disk pressure under the active named profile
+        (Conservative / Balanced / Research-Heavy / Archive-First);
+        explicit thresholds override the profile. Deletion is a human
+        decision. This method (and the whole governor) never deletes,
+        truncates, or vacuums evidence silently — callers surface
+        warnings to the operator.
         """
+        profile = RETENTION_PROFILES[self.retention_profile]
+        if free_warn_gb is None:
+            free_warn_gb = profile["free_warn_gb"]
+        if db_warn_gb is None:
+            db_warn_gb = profile["db_warn_gb"]
         warnings: List[str] = []
         tel = self.telemetry()
         free_gb = tel["free_space_gb"]
@@ -227,6 +268,7 @@ class ResourceGovernor:
             "state": asdict(state),
             "telemetry": self.telemetry(),
             "retention_warnings": self.retention_warnings(),
+            "retention_profile": self.retention_profile_info(),
             "checked_at": time.time(),
         }
 

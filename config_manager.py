@@ -9,6 +9,10 @@ Contract (blueprint law 3 — zero security bloat by design):
     additions merge into the existing file (dedupe by URL).
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import json
 import os
 import tempfile
@@ -45,7 +49,7 @@ def _atomic_write_json(path: Path, payload) -> None:
         try:
             os.unlink(tmp_name)
         except OSError:
-            pass
+            log.debug("suppressed exception (law-4c)", exc_info=True)
         raise
 
 

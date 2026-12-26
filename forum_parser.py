@@ -13,6 +13,10 @@ extraction, reply-block parsing, pagination discovery, and PDF text
 extraction via pypdf.
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import io
 import json
 import re
@@ -72,7 +76,7 @@ def detect_challenge(html: str) -> Optional[str]:
         if isinstance(res, str) and res:
             return res
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     return None
 
 
@@ -107,6 +111,8 @@ class ParsedPage:
     challenge: Optional[str] = None
     is_lobby: bool = False
     recipe_used: bool = False
+    next_page_url: str = ""              # rel="next" target, resolved absolute
+    rel_next_links: List[str] = field(default_factory=list)
 
 
 def _abs_links(soup, base_url: str) -> List[str]:
@@ -118,6 +124,119 @@ def _abs_links(soup, base_url: str) -> List[str]:
         if absolute not in seen:
             seen.add(absolute)
             out.append(absolute)
+    return out
+
+
+def _md_lite(node) -> str:
+    """Markdown-lite rendering of a post node (headers, links, bold, lists)."""
+    parts: List[str] = []
+
+    def _walk(n) -> None:
+        if isinstance(n, str):
+            t = n.strip()
+            if t:
+                parts.append(t)
+            return
+        name = getattr(n, "name", None)
+        if name in ("script", "style", "noscript"):
+            return
+        if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            parts.append("\n" + "#" * int(name[1]) + " ")
+        elif name in ("b", "strong"):
+            parts.append("**")
+        elif name in ("i", "em"):
+            parts.append("*")
+        elif name == "blockquote":
+            parts.append("\n> ")
+        elif name == "li":
+            parts.append("\n- ")
+        elif name == "br":
+            parts.append("\n")
+        for child in n.children:
+            _walk(child)
+        if name in ("b", "strong"):
+            parts.append("**")
+        elif name in ("i", "em"):
+            parts.append("*")
+        elif name == "a":
+            href = n.get("href", "")
+            if href and not href.startswith(("#", "javascript:")):
+                parts.append(f"({href})")
+        elif name in ("p", "div", "section", "article", "pre", "tr"):
+            parts.append("\n")
+
+    _walk(node)
+    md = re.sub(r"[ \t]+", " ", "".join(parts))
+    return re.sub(r"\n{3,}", "\n\n", md).strip()
+
+
+def _post_record(node, page_url: str) -> Dict:
+    """Full post-tree record for one reply node (blueprint post fields)."""
+    def _attr(names) -> str:
+        for cand in [node] + list(node.parents):
+            if not hasattr(cand, "get"):
+                continue
+            for nm in names:
+                v = cand.get(nm)
+                if v:
+                    return str(v)
+        return ""
+
+    thread_id = _attr(["data-thread-id", "data-thread", "data-topic-id"])
+    if not thread_id:
+        m = re.search(r"/thread/([^/?#]+)|thread[_-]?id[=/]([A-Za-z0-9_-]+)",
+                      page_url or "", re.I)
+        thread_id = next((g for g in m.groups() if g), "") if m else ""
+    author = str(node.get("data-author") or "")
+    if not author:
+        for sel in ("[class*=author]", "[class*=user]", "[rel=author]"):
+            hit = node.select_one(sel)
+            if hit:
+                author = hit.get_text(" ", strip=True)[:120]
+                break
+    timestamp = ""
+    time_el = node.find("time")
+    if time_el is not None:
+        timestamp = str(time_el.get("datetime")
+                        or time_el.get_text(" ", strip=True)[:40])
+    if not timestamp:
+        timestamp = _attr(["data-timestamp", "data-ts", "datetime"])
+    quote_parent = ""
+    bq = node.find("blockquote")
+    if bq is not None:
+        quote_parent = bq.get_text(" ", strip=True)[:2000]
+    return {
+        "text": node.get_text(" ", strip=True)[:4000],
+        "body_md": _md_lite(node)[:8000],
+        "thread_id": thread_id,
+        "post_id": _attr(["data-post-id", "data-post", "data-id", "id"]),
+        "author": author,
+        "timestamp": timestamp,
+        "quote_parent": quote_parent,
+        "url": page_url,
+    }
+
+
+def _rel_next_links(soup, base_url: str) -> List[str]:
+    """Pagination via rel="next" (anchors and <link> in head)."""
+    out: List[str] = []
+    for tag in soup.find_all(["a", "link"], href=True):
+        rel = tag.get("rel") or []
+        if isinstance(rel, str):
+            rel = rel.split()
+        if "next" in [str(r).lower() for r in rel]:
+            u = urljoin(base_url, tag["href"].strip())
+            if u not in out:
+                out.append(u)
+    return out
+
+
+def _hidden_inputs(form) -> Dict[str, str]:
+    """Preserve hidden fields (CSRF tokens etc.) with their values."""
+    out: Dict[str, str] = {}
+    for i in form.find_all("input"):
+        if (i.get("type") or "").lower() == "hidden" and i.get("name"):
+            out[str(i["name"])] = str(i.get("value") or "")
     return out
 
 
@@ -162,7 +281,7 @@ def _recipe_title(html: str, selector: str) -> str:
             if t:
                 return t[:300]
     except Exception:
-        pass
+        log.debug("suppressed exception (law-4c)", exc_info=True)
     return ""
 
 
@@ -196,24 +315,31 @@ def parse_page(html: str, url: str, recipe: Optional[Dict] = None) -> ParsedPage
     title = (title_el.get_text(strip=True) if title_el else "")[:300]
     text = _main_text(soup)
     links = _abs_links(soup, url)
-    pagination = [u for u in links if _PAGINATION_RE.search(u)]
+    rel_next = _rel_next_links(soup, url)
+    pagination = list(rel_next)
+    for u in links:
+        if _PAGINATION_RE.search(u) and u not in pagination:
+            pagination.append(u)
     replies = []
     for node in soup.select("[class*=post], [class*=reply], [class*=comment], [id*=post]")[:200]:
-        body = node.get_text(" ", strip=True)
-        if len(body) >= 20:
-            replies.append({"text": body[:4000]})
+        if len(node.get_text(" ", strip=True)) >= 20:
+            replies.append(_post_record(node, url))
     forms = []
     for f in soup.find_all("form")[:20]:
         forms.append({
             "action": urljoin(url, f.get("action", "")),
             "method": (f.get("method") or "GET").upper(),
-            "inputs": [{"name": i.get("name", ""), "type": (i.get("type") or "text").lower()}
+            "inputs": [{"name": i.get("name", ""), "type": (i.get("type") or "text").lower(),
+                        "value": (i.get("value") or "") if (i.get("type") or "").lower() == "hidden" else ""}
                        for i in f.find_all("input")],
+            "hidden_inputs": _hidden_inputs(f),
         })
     challenge = detect_challenge(html)
     return ParsedPage(url=url, title=title, text=text, links=links,
                       pagination_links=pagination, replies=replies, forms=forms,
-                      challenge=challenge, is_lobby=is_lobby_page(html, text))
+                      challenge=challenge, is_lobby=is_lobby_page(html, text),
+                      next_page_url=rel_next[0] if rel_next else "",
+                      rel_next_links=rel_next)
 
 
 def extract_links(html: str, base_url: str) -> List[str]:
@@ -331,3 +457,166 @@ def parse_pdf(pdf_bytes: bytes) -> str:
         return "\n".join((p.extract_text() or "") for p in reader.pages).strip()
     except Exception:
         return ""
+
+
+# --------------------------------------------------------------------------
+# OCR + multi-format document parsers
+# --------------------------------------------------------------------------
+
+_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff")
+
+
+def parse_image_ocr(img_bytes: bytes) -> Dict:
+    """OCR an image via RapidOCR (onnxruntime), pytesseract fallback.
+
+    Returns {"text", "engine", "confidence"}. Both engines are optional:
+    with neither installed the result is empty text, engine "none" —
+    never an exception.
+    """
+    data = img_bytes or b""
+    if not data:
+        return {"text": "", "engine": "none", "confidence": 0.0}
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+        engine = RapidOCR()
+        try:
+            result, _elapse = engine(data)
+        except Exception:
+            from PIL import Image as _PILImage
+            import numpy as _np
+            arr = _np.array(_PILImage.open(io.BytesIO(data)).convert("RGB"))
+            result, _elapse = engine(arr)
+        lines, confs = [], []
+        for item in result or []:
+            try:
+                lines.append(str(item[1]))
+                confs.append(float(item[2]))
+            except Exception:
+                continue
+        avg = sum(confs) / len(confs) if confs else 0.0
+        return {"text": "\n".join(lines), "engine": "rapidocr",
+                "confidence": round(avg, 4)}
+    except Exception:
+        log.debug("suppressed exception (law-4c)", exc_info=True)
+    try:
+        import pytesseract  # type: ignore
+        from PIL import Image as _PILImage2
+        text = pytesseract.image_to_string(_PILImage2.open(io.BytesIO(data)))
+        return {"text": text.strip(), "engine": "pytesseract", "confidence": 0.0}
+    except Exception:
+        return {"text": "", "engine": "none", "confidence": 0.0}
+
+
+def parse_json_document(text: str) -> str:
+    """Flatten JSON to searchable `path: value` lines."""
+    try:
+        data = json.loads(text or "")
+    except Exception:
+        return text or ""
+    lines: List[str] = []
+
+    def _walk(obj, prefix: str = "") -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                _walk(v, f"{prefix}{k}.")
+        elif isinstance(obj, list):
+            for idx, v in enumerate(obj):
+                _walk(v, f"{prefix}{idx}.")
+        elif obj is not None:
+            lines.append(f"{prefix.rstrip('.')}: {obj}")
+
+    _walk(data)
+    return "\n".join(lines)[:200_000]
+
+
+def parse_csv_document(text: str) -> str:
+    """CSV → pipe-joined row lines (header row preserved first)."""
+    import csv as _csv
+    try:
+        rows = [" | ".join(c.strip() for c in row)
+                for row in _csv.reader(io.StringIO(text or ""))]
+    except Exception:
+        return text or ""
+    return "\n".join(rows)[:200_000]
+
+
+def parse_xml_document(text: str) -> str:
+    """XML/RSS/Atom → `path: value` lines (tag-strip fallback)."""
+    import xml.etree.ElementTree as _ET
+    try:
+        root = _ET.fromstring(text or "")
+    except Exception:
+        return re.sub(r"<[^>]+>", "\n", text or "").strip()
+    lines: List[str] = []
+
+    def _walk(el, path: str = "") -> None:
+        here = f"{path}/{el.tag}"
+        if el.text and el.text.strip():
+            lines.append(f"{here}: {el.text.strip()}")
+        for k, v in el.attrib.items():
+            lines.append(f"{here}@{k}: {v}")
+        for child in el:
+            _walk(child, here)
+
+    _walk(root)
+    return "\n".join(lines)[:200_000]
+
+
+def decode_text(body: bytes) -> str:
+    for enc in ("utf-8", "latin-1"):
+        try:
+            return (body or b"").decode(enc)
+        except Exception:
+            continue
+    return ""
+
+
+def detect_document_kind(url: str, content_type: str = "", body: bytes = b"") -> str:
+    path = urlparse(url).path.lower()
+    ctype = (content_type or "").lower()
+    head = (body or b"")[:1024].lstrip()
+    if "text/html" in ctype:
+        return "html"
+    if ctype.startswith("application/pdf") or path.endswith(".pdf") or head.startswith(b"%PDF"):
+        return "pdf"
+    if path.endswith(_IMAGE_EXTS) or ctype.startswith("image/"):
+        return "image"
+    if path.endswith(".json") or "json" in ctype or head[:1] in (b"{", b"["):
+        return "json"
+    if path.endswith(".csv") or "text/csv" in ctype:
+        return "csv"
+    if path.endswith((".xml", ".rss", ".atom")) or "xml" in ctype or head.startswith(b"<?xml"):
+        return "xml"
+    if path.endswith((".txt", ".md")) or ctype.startswith("text/plain"):
+        return "txt"
+    if b"<html" in head.lower() or b"<!doctype" in head.lower():
+        return "html"
+    return "txt"
+
+
+def parse_document(body: bytes, url: str = "", content_type: str = "") -> Dict:
+    """Dispatch by detected kind.
+
+    Returns {"kind", "text", "ocr_engine", "ocr_confidence"}; PDF via
+    pypdf, images via OCR, html via the Scrapling parser, everything
+    else via the format parsers above.
+    """
+    kind = detect_document_kind(url, content_type, body)
+    out: Dict = {"kind": kind, "text": "", "ocr_engine": "", "ocr_confidence": 0.0}
+    if kind == "pdf":
+        out["text"] = parse_pdf(body)
+    elif kind == "image":
+        ocr = parse_image_ocr(body)
+        out.update(text=ocr["text"], ocr_engine=ocr["engine"],
+                   ocr_confidence=ocr["confidence"])
+    elif kind == "json":
+        out["text"] = parse_json_document(decode_text(body))
+    elif kind == "csv":
+        out["text"] = parse_csv_document(decode_text(body))
+    elif kind == "xml":
+        out["text"] = parse_xml_document(decode_text(body))
+    elif kind == "html":
+        out["text"] = parse_page(decode_text(body), url).text
+    else:
+        out["text"] = decode_text(body)
+    return out

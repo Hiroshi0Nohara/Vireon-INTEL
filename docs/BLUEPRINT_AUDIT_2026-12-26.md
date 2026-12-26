@@ -119,3 +119,40 @@ and the 2,105-seed figure was never true (340 shipped).
 Env-blocked honestly: Nuitka exe build, live Tor bootstrap, headed
 Chromium console check, Model2Vec weight download. Mechanisms for each are
 unit/gate-verified; none were bluffed as run.
+
+## Addendum — Pass 5 remediation (same day, commit on arena branch)
+
+All PARTIAL/MISSING items above were addressed except the env-bound ones:
+
+| Item | Resolution |
+|---|---|
+| Post-tree fields | `_post_record()`: thread_id/post_id/author/timestamp/quote_parent/body_md (markdown-lite) |
+| `rel="next"` pagination | `_rel_next_links()` → `ParsedPage.next_page_url`/`rel_next_links`, leads pagination list |
+| Hidden/CSRF inputs | `_hidden_inputs()` preserves name→value per form + input values |
+| OCR + txt/JSON/CSV/XML | `parse_document()` dispatcher; RapidOCR live-verified ("VIREON MARKET", 0.9921); pytesseract fallback; pypdf PDF kept |
+| Tier-1 `FetcherSession` | `scrapling_transport` + `default_transport` (httpx fallback on engine failure only); local-server test green |
+| Dead-host guillotine | `host_health` in gold acquisition; exp backoff 30·2^min(f,7) cap 3600s; parks without network |
+| Bounded queue + emitter | `asyncio.Queue(maxsize=)`, `on_event` frontier.state/document.stored/queue.dropped |
+| Priority formula | `compute_priority(depth, failures, parked)` deterministic |
+| SAG2 beam / IDF | beam default **100**; entities IDF-ordered via entities-table DF |
+| Sparse shimmer | `SparseStaticEmbedder` (hashing sparse, zero-download) |
+| RLM tools | `search_hybrid`/`sag2_expand`/`fetch_passages`/`get_service_history` on retriever + synthesizer `_tool_*`; thin-evidence auto-expand |
+| Epistemic tags | `classify_epistemic()` Observed/Reported/Contradicted; exposed in result |
+| Status contradictions | `conflicting_service_status` (up vs down/exit-scam/seized claims, same subject) |
+| Retention profiles | Conservative/Balanced/Research-Heavy/Archive-First, warning-only |
+| Browser network capture | response recorder (session- or engine-attached), WebRTC/QUIC disable flags |
+| Warm burst form-search | unlock worker submits discovered search form via `FormTraversal` |
+| Specific-Site scope | backend honors `site_url`; skips phase-2 with event when absent |
+| MCP §A.7 | `mcp_surface.py`: 5 tools + `call_tool` dispatch; `serve()` targets SDK 2.x `MCPServer` (FastMCP fallback) |
+| Law 4c literal | **0 bare `pass`** in gold modules (24 except-blocks → debug-log, 2 exception docstrings, 1 explicit fallback return) |
+| Python floor | `pyproject.toml` `>=3.12` (Dec blueprint floor; 3.14 remains an env choice) |
+| `bin/`+`models/` placeholders | `.gitkeep` notes; binaries/weights still machine-side by design |
+
+Still open by environment, unchanged: Nuitka exe build, live Tor, headed
+Chromium, Model2Vec weights download, patchright ≥1.66.1 (does not exist
+on the index; 1.64.4 pinned). `AsyncStealthySession` deliberately not
+adopted — HITL needs the visible Patchright session; network capture now
+covers the §A.7 recording requirement instead.
+
+Verification: full suite exit 0 (273 prior + 18 Pass-5 tests), harness
+13/13 PASS, `verify_install.py` 14 passed.

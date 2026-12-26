@@ -15,6 +15,10 @@ Tor SOCKS5 endpoint can be toggled in instead (`external_socks=host:port`),
 in which case nothing is launched.
 """
 
+import logging
+
+log = logging.getLogger(__name__)
+
 import asyncio
 import hashlib
 import re
@@ -35,7 +39,7 @@ _BOOTSTRAP_RE = re.compile(r"Bootstrapped\s+(\d+)%")
 
 
 class TorUnavailableError(RuntimeError):
-    pass
+    """Raised when the bundled tor binary cannot be started."""
 
 
 def pick_free_port() -> int:
@@ -94,7 +98,7 @@ class TorManager:
             try:
                 self.socks_port = int(external_socks.rsplit(":", 1)[1])
             except Exception:
-                pass
+                log.debug("suppressed exception (law-4c)", exc_info=True)
         self.geoip = geoip or (str(GEOIP_PATH) if GEOIP_PATH.exists() else None)
         self.geoip6 = geoip6 or (str(GEOIP6_PATH) if GEOIP6_PATH.exists() else None)
         self.process: Optional[asyncio.subprocess.Process] = None
@@ -147,7 +151,7 @@ class TorManager:
                     if self.bootstrap_pct >= 100:
                         self.last_success = time.time()
         except (asyncio.CancelledError, Exception):
-            pass
+            log.debug("suppressed exception (law-4c)", exc_info=True)
 
     async def _probe_socks(self) -> bool:
         start = time.time()
@@ -174,7 +178,7 @@ class TorManager:
                 try:
                     self.process.kill()
                 except Exception:
-                    pass
+                    log.debug("suppressed exception (law-4c)", exc_info=True)
         self.process = None
 
     # -- circuit pinning ---------------------------------------------------------
