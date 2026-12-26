@@ -223,6 +223,17 @@ DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
 - **Error Tracking**: Detailed error reporting
 - **Investigation History**: Complete audit trail
 
+## ✅ Gold Master Verification (2026-12-26)
+
+The Dec-2026 gold-master blueprint (`docs/blueprint/vireon_gold_master_2027.md`,
+original Jan-2026 text preserved alongside) is enforced by execution, not prose:
+
+```bash
+python verify_gold_master.py   # compile gate + 12 deterministic blueprint gates (offline mock ecosystem) — exit 0 iff all PASS
+python -m pytest tests -q      # full regression suite, includes the harness
+python verify_install.py       # install smoke checks
+```
+
 ## 🤝 Contributing
 
 1. Fork the repository

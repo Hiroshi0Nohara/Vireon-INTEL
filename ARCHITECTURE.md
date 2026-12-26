@@ -26,6 +26,11 @@
 | `core/search/multi_engine_search.py` | OnionSearch-style multi-engine | `search(query, engines, max_results)` |
 | `core/crawlers/*.py` | Unified crawler engines (incl. crawl4ai) | `crawl(url)`, `batch_crawl(urls, n)` |
 | `core/search/local_index.py` | Offline FTS5 index | `index_document`, `search`, `import_directory` |
+| `core/acquisition.py` | Persisted frontier state machine (13 states, WAL): non-blocking `WAITING_LOBBY` park, per-domain `socks5h` circuit credentials, dead-host guillotine, stale-lease crash recovery | `enqueue`, `claim_next`, `park_lobby`, `solve_challenge`, `recover_stale_leases` |
+| `core/research/sag2.py` | SAG2 embedding-free 2-hop hypergraph + trigram FTS + RRF(k=60) hybrid fusion | `expand`, `trigram_search`, `search_hybrid` |
+| `core/research/rlm_guard.py` | Token-budget governor (`window - reserves - 1024` on the joined prompt), untrusted-data wrapping, deterministic `[E:<id>]` span validator | `fit_slices`, `wrap_untrusted`, `SpanValidator` |
+| `core/research/aliasing.py` | Zero-LLM entity extraction with byte offsets; stylometry + circadian alias correlation | `extract_entities`, `correlate_aliases` |
+| `core/snapshots.py` | Append-only document versions + line diff (deleted-page time machine) | `store`, `versions`, `diff_texts` |
 | `core/data/seed_loader.py` | Seed .onion discovery | `load_bundled_seedlist`, `list_sites` |
 | `core/analyzers/ioc_extractor.py` | IOC extraction | `extract(text)`, `counts` |
 | `core/monitor.py` | Keyword monitoring + scheduler | `run_cycle`, `add_keyword`, `list_alerts` |
@@ -34,6 +39,15 @@
 | `utils/report_generator.py` | HTML/PDF/CSV reports | `generate_investigation_report`, `generate_pdf_report` |
 | `utils/database.py` | SQLite schema + queries | `init_db_sync`, `get_db` |
 | `app.py` | Flask app factory + API routes | `create_app()` |
+
+
+## Gold Master verification (Dec-2026)
+
+```bash
+python verify_gold_master.py   # COMPILE_FIRST_PARTY + 12 blueprint gates vs a local mock ecosystem; exit 0 iff all pass
+python -m pytest tests -q      # 239 tests (includes the harness via subprocess)
+python verify_install.py       # post-install smoke checks; exit 0 = ready
+```
 
 ## Native acceleration
 `native/vireon_native.c` compiles to `vireon_native.so`/`.dll`/`.dylib`. The

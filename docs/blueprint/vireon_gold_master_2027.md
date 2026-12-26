@@ -44,6 +44,12 @@ runtime adoption (mechanisms above are dependency-free so the gates run offline 
 host; adapters slot into core/crawlers/tor_fetch.py behind the same interfaces),
 plain data/config.json provider migration (today: ai_configs table).
 
+**Measured 2026-12-26 on this HEAD:** `python verify_gold_master.py` ->
+COMPILE_FIRST_PARTY (17 modules) + **12/12 gates PASS, exit 0**;
+`pytest tests` -> **239 passed**; `verify_install.py` -> **14 passed / 0 failed,
+exit 0**. The harness and the gold suite run under pytest
+(`tests/test_verify_gold_master.py`), so regressions turn the test suite red.
+
 ---
 
 [SYSTEM / DEVELOPER — DETERMINISTIC EXECUTION CONTROL PLANE]
