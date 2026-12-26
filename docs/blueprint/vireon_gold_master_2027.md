@@ -273,6 +273,15 @@ vireon-intel/
   ships cp315 wheels). Free-threaded 3.14t is an optional later lane;
   note that importing any non-free-threaded C extension re-enables the
   GIL process-wide, so measure before adopting.
+- **Validated 2026-12-26 on a from-source CPython 3.14.11** (sandbox
+  could not fetch prebuilt binaries, so it was built via the codeload
+  tarball with hand-built zlib/OpenSSL/SQLite/bzip2 and corrected libffi
+  headers): full pin set resolves (pip dry-run rc=0), pip check clean,
+  full pytest exit 0, gold-master harness 13/13. Full-graph resolution
+  forced google-ai-generativelanguage 0.12.1 (coherence with protobuf
+  7.37.1) and removal of the dead google-generativeai pin; cuda-toolkit
+  stays 13.2.2 (torch 2.16.0 pins it exactly on Linux). See audit
+  Addendum 3.
 
 ### Scraping/browsing stack (verified currents)
 

@@ -175,3 +175,34 @@ verification; 5 "latest" pins rejected on resolver evidence
 (tokenizers/mpmath/pyee/snowballstemmer/xxhash/google-ai-generativelanguage);
 6 bumps deferred to the 3.14 host (sandbox is Python 3.11.2 and cannot
 reach GitHub release assets — flagged, not bluffed).
+
+## Addendum 3 — CPython 3.14.11 validation (from-source build)
+
+The deferred bumps are no longer deferred. Prebuilt CPython binaries are
+unreachable from the sandbox (release-asset host SSL-blocked; no root/apt),
+so CPython **3.14.11 was built from source in-sandbox** (codeload tarball;
+hand-built zlib 1.3.1 PIC, OpenSSL 3.6.5 shared, bzip2 1.0.8, SQLite 3.54.1
+amalgamation via the better-sqlite3 npm tarball, and system libffi 3.4.4
+with corrected headers: FFI_DEFAULT_ABI=FFI_UNIX64=2 and
+FFI_TRAMPOLINE_SIZE=32 so ffi_closure is 56 bytes with cif at offset 32,
+matching the library's measured layout — mismatched headers caused
+FFI_BAD_ABI and then a 16-byte closure heap overflow aborting in
+ffi_closure_free, diagnosed by a sentinel-scan layout probe). A truthful
+minimal pkg-config shim satisfied CPython's sqlite3 >= 3.15.2 check.
+
+Full-graph resolution on 3.14 (pip dry-run, rc=0) forced two corrections
+to Addendum 2: **google-ai-generativelanguage 0.6.15 -> 0.12.1** (0.6.15
+requires protobuf <6, incompatible with the bumped protobuf 7.37.1 — the
+3.11 piecemeal installs had masked this) and **google-generativeai
+dropped** (dead pin: nothing in first-party code imports it, and it pins
+generativelanguage==0.6.15 exactly). cuda-toolkit 13.5.1 was tested and
+**rejected**: torch 2.16.0 pins cuda-toolkit==13.2.2 exactly on Linux.
+
+Validated on CPython 3.14.11: pip check clean; deferred bumps installed
+(networkx 3.7, numpy 2.5.5, pyee 14.0.0, rpds-py 2026.12.2,
+scikit-learn 1.10.0, scipy 1.18.1, soupsieve 4.1.6); full pytest exit 0;
+verify_gold_master.py 13/13 exit 0; verify_install.py 14 passed / 0
+failed / 1 info. requirements.txt now equals the validated 3.14 set
+(these pins need >=3.12, per pyproject >=3.12,<3.15; the 3.11.2 sandbox
+stopgap no longer fits the full set, by design). ENV-BLOCKED unchanged:
+Nuitka exe, live Tor, headed Chromium, HF weights.
