@@ -86,7 +86,12 @@ class SearchSources:
     def offline_fts(self, query: str, limit: int = 30) -> List[Dict]:
         out = []
         if self.local:
-            for r in self.local.search(query, limit=limit):
+            # Over-fetch, then drop internal records (research:// history
+            # docs are never citable sources) so they cannot crowd real
+            # documents out of the limit window.
+            for r in self.local.search(query, limit=max(limit * 3, limit)):
+                if not _is_crawlable(r.get("url", "")):
+                    continue
                 # Prefer the full indexed body so downstream fact/entity
                 # extraction and knowledge-graph population see the real
                 # content, not just the FTS highlight window (snippet).
@@ -98,6 +103,8 @@ class SearchSources:
                     "snippet": r.get("snippet") or "",
                     "source": "offline-index",
                 })
+                if len(out) >= limit:
+                    break
         return out
 
     def seed_directory(self, query: str, limit: int = 40) -> List[Dict]:

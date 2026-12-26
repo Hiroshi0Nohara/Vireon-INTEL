@@ -75,7 +75,11 @@ def test_license_generate_validate():
     assert m.validate_key(key[:-3] + "abc")["success"] is False
 
 
-def test_crawl4ai_unavailable_falls_back():
+def test_crawl4ai_unavailable_falls_back(monkeypatch):
+    import sys
+    # Simulate an environment without crawl4ai installed (it is optional;
+    # the fallback path must work whether or not the package is present).
+    monkeypatch.setitem(sys.modules, "crawl4ai", None)
     from core.crawlers.crawl4ai_adapter import Crawl4AIAdapter
     a = Crawl4AIAdapter(server_url=None)
     assert a.is_available() is False

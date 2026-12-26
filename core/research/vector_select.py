@@ -18,6 +18,7 @@ pure-Python equivalent (dot-product) so there is no hard dependency.
 
 import logging
 import math
+import os
 from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -26,13 +27,35 @@ logger = logging.getLogger(__name__)
 DEFAULT_RESERVE = 150
 
 
+_MINILM_MODEL = None
+_MINILM_TRIED = False
+
+
 def _try_minilm():
-    """Attempt to load a local MiniLM embedding model (optional)."""
+    """Attempt to load a LOCAL MiniLM embedding model (optional).
+
+    Offline-first per the module contract: the hub name
+    "all-MiniLM-L6-v2" is never fetched remotely — only a local model
+    directory (`VIREON_MINILM_PATH`, `models/all-MiniLM-L6-v2`,
+    `models/minilm`) is loaded, with `local_files_only=True`. The attempt
+    is cached so repeated selector construction never re-probes.
+    """
+    global _MINILM_MODEL, _MINILM_TRIED
+    if _MINILM_TRIED:
+        return _MINILM_MODEL
+    _MINILM_TRIED = True
     try:
         from sentence_transformers import SentenceTransformer
-        return SentenceTransformer("all-MiniLM-L6-v2")
+        candidates = [os.environ.get("VIREON_MINILM_PATH", ""),
+                      os.path.join("models", "all-MiniLM-L6-v2"),
+                      os.path.join("models", "minilm")]
+        for cand in candidates:
+            if cand and os.path.isdir(cand):
+                _MINILM_MODEL = SentenceTransformer(cand, local_files_only=True)
+                break
     except Exception:
-        return None
+        _MINILM_MODEL = None
+    return _MINILM_MODEL
 
 
 class VectorSelector:

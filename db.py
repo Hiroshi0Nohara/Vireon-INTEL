@@ -237,7 +237,10 @@ class GoldDB:
         markdown = markdown or ""
         sha = hashlib.sha256(markdown.encode("utf-8", "ignore")).hexdigest()
         from entities_dedup import simhash64
-        sim = simhash64(markdown)
+        sim_u = simhash64(markdown)
+        # SQLite INTEGER is signed 64-bit; store the unsigned SimHash in
+        # two's-complement form so values >= 2**63 don't overflow.
+        sim = sim_u - (1 << 64) if sim_u >= (1 << 63) else sim_u
         with self.connect() as db:
             existing = db.execute(
                 "SELECT id, version FROM documents WHERE url=? AND sha256=?",
@@ -310,7 +313,12 @@ class GoldDB:
     def get_document(self, doc_id: int) -> Optional[Dict]:
         with self.connect() as db:
             row = db.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        doc = dict(row)
+        if doc.get("simhash64") is not None:
+            doc["simhash64"] = doc["simhash64"] & ((1 << 64) - 1)
+        return doc
 
     def get_passage(self, passage_id: int) -> Optional[Dict]:
         with self.connect() as db:
@@ -325,7 +333,13 @@ class GoldDB:
             rows = db.execute(
                 "SELECT id, url, version, title, sha256, simhash64, fetched_at"
                 " FROM documents WHERE url=? ORDER BY version", (url,)).fetchall()
-        return [dict(r) for r in rows]
+        out = []
+        for r in rows:
+            d = dict(r)
+            if d.get("simhash64") is not None:
+                d["simhash64"] = d["simhash64"] & ((1 << 64) - 1)
+            out.append(d)
+        return out
 
     # -- vectors ------------------------------------------------------------------
     def store_vector(self, passage_id: int, vector: Sequence[float]) -> str:
