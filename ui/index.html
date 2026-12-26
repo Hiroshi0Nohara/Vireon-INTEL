@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vireon-INTEL — Gold Master Workstation</title>
+<style>
+:root{
+  --bg:#0b0e13; --panel:#11161f; --panel2:#161e2a; --line:#26303f;
+  --ink:#dbe4f0; --dim:#8fa3bd; --accent:#5ea2ff; --accent2:#39d3a4;
+  --warn:#ffb454; --danger:#ff6b6b; --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px}
+header{display:flex;align-items:center;gap:1rem;padding:.6rem 1rem;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
+.brand{font-weight:700;letter-spacing:.04em;color:#fff;white-space:nowrap}
+.brand small{color:var(--dim);font-weight:400}
+nav{display:flex;gap:.35rem;flex-wrap:wrap}
+nav button{background:transparent;color:var(--dim);border:1px solid transparent;padding:.42rem .7rem;border-radius:.45rem;cursor:pointer;font-size:.92rem}
+nav button:hover{color:var(--ink)}
+nav button.active{background:var(--panel2);color:#fff;border-color:var(--line)}
+main{max-width:1180px;margin:0 auto;padding:1.1rem}
+.view{display:none}
+.view.active{display:block}
+input,select,textarea{background:#0d1117;color:var(--ink);border:1px solid var(--line);border-radius:.45rem;padding:.55rem .7rem;font-size:.95rem}
+button.btn{background:var(--accent);color:#04122b;border:0;border-radius:.45rem;padding:.55rem 1rem;font-weight:600;cursor:pointer}
+button.btn:hover{filter:brightness(1.12)}
+button.btn.secondary{background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-weight:500}
+button.btn.danger{background:var(--danger);color:#2b0505}
+.querybar{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;justify-content:center;margin:2.2rem auto 1rem;max-width:880px}
+.querybar input[type=text]{flex:1 1 340px;font-size:1.05rem;padding:.8rem 1rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:.7rem;padding:1rem;margin:.8rem 0}
+h2{color:#fff;font-size:1.15rem;margin:.2rem 0 .8rem}
+h3{color:#fff;font-size:1rem;margin:1rem 0 .5rem}
+.muted{color:var(--dim)} .mono{font-family:var(--mono);font-size:.82rem;word-break:break-all}
+#answer-area{white-space:pre-wrap;line-height:1.55}
+.cite{background:none;border:0;color:var(--accent2);font-weight:700;cursor:pointer;padding:0 .1rem;font-size:.95em}
+.cite:hover{text-decoration:underline}
+.src-row{display:flex;gap:.6rem;align-items:baseline;padding:.45rem .2rem;border-bottom:1px solid var(--line);cursor:pointer}
+.src-row:hover{background:var(--panel2)}
+.badge{display:inline-block;padding:.12rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;background:#1d2b3f;color:var(--accent);border:1px solid var(--line)}
+.badge.indep{background:#12352a;color:var(--accent2)}
+.badge.mirror{background:#3a2c10;color:var(--warn)}
+details.trace{border:1px solid var(--line);border-radius:.6rem;background:var(--panel);padding:.4rem .8rem;margin:.8rem 0}
+details.trace summary{cursor:pointer;color:var(--dim);font-weight:600}
+#trace-log{font-family:var(--mono);font-size:.78rem;max-height:240px;overflow:auto;padding:.4rem 0}
+#trace-log .ev{padding:.1rem 0;border-bottom:1px dotted #1c2534}
+/* drawer */
+#drawer{position:fixed;top:0;right:-520px;width:500px;max-width:94vw;height:100%;background:var(--panel);border-left:1px solid var(--line);z-index:50;transition:right .25s ease;overflow:auto;padding:1rem 1.1rem;box-shadow:-12px 0 32px rgba(0,0,0,.5)}
+#drawer.open{right:0}
+#drawer h2{font-size:1.02rem;display:flex;justify-content:space-between;align-items:center}
+#drawer-quote{background:#0d1a24;border-left:3px solid var(--accent2);padding:.7rem .8rem;border-radius:.4rem;line-height:1.5;white-space:pre-wrap}
+#drawer-quote mark{background:#274b3a;color:#eafff5;padding:0 .15rem;border-radius:.2rem}
+pre.snap{background:#0d1117;border:1px solid var(--line);border-radius:.5rem;padding:.7rem;overflow:auto;max-height:420px;font-size:.8rem;white-space:pre-wrap}
+.toggle{margin:.5rem .35rem .5rem 0}
+/* challenge pill */
+#challenge-pill{position:fixed;right:16px;bottom:16px;z-index:40;background:#231a08;border:1px solid var(--warn);color:var(--ink);border-radius:.8rem;padding:.7rem .9rem;max-width:360px;box-shadow:0 10px 28px rgba(0,0,0,.55);display:none}
+#challenge-pill h3{margin:0 0 .4rem;color:var(--warn);font-size:.92rem}
+#challenge-pill .chal{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.25rem 0;font-size:.85rem}
+#challenge-pill .unlock{background:var(--warn);color:#2b1a02;border:0;border-radius:.4rem;padding:.3rem .6rem;font-weight:700;cursor:pointer}
+/* tables + lists */
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:.45rem .6rem;font-size:.88rem;text-align:left;vertical-align:top}
+th{background:var(--panel2);color:#fff}
+.row-actions{display:flex;gap:.35rem}
+.timeline-item{padding:.45rem .2rem;border-bottom:1px solid var(--line);font-size:.9rem}
+form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.55rem;align-items:end}
+label.flabel{display:block;font-size:.78rem;color:var(--dim);margin-bottom:.25rem}
+#graph-canvas{width:100%;height:520px;background:#0d1117;border:1px solid var(--line);border-radius:.7rem;cursor:grab}
+#graph-canvas:active{cursor:grabbing}
+.empty{color:var(--dim);font-style:italic;padding:.6rem 0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:var(--panel2);border:1px solid var(--accent2);color:var(--ink);padding:.6rem 1rem;border-radius:.6rem;z-index:60;display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">VIREON-INTEL <small>Gold Master · 2026.12.26</small></div>
+  <nav id="main-nav">
+    <button data-view="research" class="active">Research</button>
+    <button data-view="graph">Entity Graph</button>
+    <button data-view="timeline">Timeline</button>
+    <button data-view="watchlists">Watchlists &amp; Alerts</button>
+    <button data-view="providers">AI Providers &amp; Seeds</button>
+    <button data-view="diagnostics">Diagnostics &amp; Backup</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ RESEARCH ============ -->
+  <section class="view active" id="view-research">
+    <div class="querybar">
+      <input type="text" id="query-input" placeholder="Ask the dark web… (full .onion evidence, cited)">
+      <select id="scope-select" title="Scope">
+        <option>Live+Local</option><option>Onion</option><option>Local-Only</option><option>Specific Site</option>
+      </select>
+      <select id="depth-select" title="Depth">
+        <option>Quick</option><option selected>Deep</option><option>Forensic</option>
+      </select>
+      <button class="btn" id="run-btn">Research</button>
+    </div>
+
+    <details class="trace" id="trace" open>
+      <summary>Research Trace <span id="trace-counts" class="muted"></span></summary>
+      <div id="trace-log"><div class="ev muted">No research run yet.</div></div>
+    </details>
+
+    <div class="panel" id="answer-panel" hidden>
+      <h2>Answer</h2>
+      <div id="answer-area"></div>
+      <h3>Sources</h3>
+      <div id="sources-list"></div>
+    </div>
+  </section>
+
+  <!-- ============ ENTITY GRAPH ============ -->
+  <section class="view" id="view-graph">
+    <h2>Entity Graph</h2>
+    <p class="muted">Drag to pan · scroll to zoom · click a node to inspect.</p>
+    <canvas id="graph-canvas" width="1100" height="520"></canvas>
+    <div class="panel" id="graph-info"><span class="muted">No node selected.</span></div>
+  </section>
+
+  <!-- ============ TIMELINE ============ -->
+  <section class="view" id="view-timeline">
+    <h2>Timeline</h2>
+    <div class="panel" id="timeline-list"><div class="empty">Loading timeline…</div></div>
+  </section>
+
+  <!-- ============ WATCHLISTS & ALERTS ============ -->
+  <section class="view" id="view-watchlists">
+    <h2>Watchlists &amp; Alerts</h2>
+    <div class="panel">
+      <h3>New watchlist</h3>
+      <form class="grid" id="watchlist-form">
+        <div><label class="flabel">Topic</label><input id="wl-topic" required placeholder="e.g. escrow seizures"></div>
+        <div><label class="flabel">Query (optional)</label><input id="wl-query" placeholder="term to match in new evidence"></div>
+        <div><label class="flabel">Interval (sec)</label><input id="wl-interval" type="number" value="300" min="30"></div>
+        <button class="btn" type="submit">Add watchlist</button>
+      </form>
+      <h3>Watchlists</h3>
+      <div id="watchlist-list"><div class="empty">Loading…</div></div>
+    </div>
+    <div class="panel">
+      <h3>Alerts</h3>
+      <div id="alerts-list"><div class="empty">Loading…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ PROVIDERS & SEEDS ============ -->
+  <section class="view" id="view-providers">
+    <h2>AI Providers</h2>
+    <div class="panel">
+      <table><thead><tr><th>Name</th><th>Model</th><th>Role</th><th>Prio</th><th>Enabled</th><th>Key</th><th>Actions</th></tr></thead>
+      <tbody id="providers-body"></tbody></table>
+      <h3>Add provider</h3>
+      <form class="grid" id="provider-form">
+        <div><label class="flabel">Name</label><input id="prov-name" required></div>
+        <div><label class="flabel">Base URL</label><input id="prov-base-url" required></div>
+        <div><label class="flabel">API key</label><input id="prov-api-key" type="password"></div>
+        <div><label class="flabel">Model</label><input id="prov-model" required></div>
+        <div><label class="flabel">Role</label><select id="prov-role"><option>synthesizer</option><option>planner</option><option>fallback</option></select></div>
+        <div><label class="flabel">Priority</label><input id="prov-priority" type="number" value="100"></div>
+        <div><label class="flabel">Context window</label><input id="prov-context" type="number" value="32768"></div>
+        <div><label class="flabel">Output reserve</label><input id="prov-output-reserve" type="number" value="4096"></div>
+        <button class="btn" type="submit">Add provider</button>
+      </form>
+      <div id="provider-test-result" class="mono muted"></div>
+    </div>
+
+    <h2>Seeds</h2>
+    <div class="panel">
+      <p><span id="seeds-count" class="badge">0 seeds</span>
+      <select id="seeds-tier-filter"><option value="">all tiers</option><option>seed</option><option>user</option><option>search</option></select></p>
+      <form class="grid" id="seed-form">
+        <div><label class="flabel">Seed URL (full .onion)</label><input id="seed-url-input" required></div>
+        <div><label class="flabel">Tier</label><input id="seed-tier-input" value="user"></div>
+        <button class="btn" type="submit">Add seed (merge, never overwrite)</button>
+      </form>
+      <div id="seeds-list" class="mono" style="max-height:300px;overflow:auto"></div>
+    </div>
+  </section>
+
+  <!-- ============ DIAGNOSTICS ============ -->
+  <section class="view" id="view-diagnostics">
+    <h2>System Diagnostics &amp; Backup/Export</h2>
+    <div class="panel">
+      <button class="btn secondary" id="diag-refresh">Refresh diagnostics</button>
+      <button class="btn secondary" id="export-btn">Export last investigation (.vireon-investigation)</button>
+      <button class="btn" id="backup-btn">Create backup</button>
+      <h3>Restore from backup</h3>
+      <form class="grid" id="restore-form">
+        <div><label class="flabel">Backup .zip path (created above)</label><input id="restore-path" required></div>
+        <button class="btn danger" type="submit">Verify &amp; restore</button>
+      </form>
+      <div id="backup-result" class="mono muted"></div>
+      <h3>Health</h3>
+      <pre class="snap" id="diag-content">Loading…</pre>
+    </div>
+  </section>
+</main>
+
+<!-- Source & Offline Snapshot Drawer -->
+<aside id="drawer" aria-label="Source and snapshot drawer">
+  <h2><span>Source &amp; Offline Snapshot</span><button class="btn secondary" id="drawer-close">Close</button></h2>
+  <p class="mono" id="drawer-url">—</p>
+  <p>
+    <span class="badge" id="drawer-badge-independent">independent sources: —</span>
+    <span class="badge" id="drawer-badge-version">version —</span>
+  </p>
+  <p class="mono muted" id="drawer-infra">infra fingerprint: —</p>
+  <button class="btn secondary" id="copy-url-btn">Copy full URL</button>
+  <h3>Verbatim quote</h3>
+  <div id="drawer-quote">Select a citation to inspect its evidence.</div>
+  <div>
+    <button class="btn secondary toggle" id="snapshot-toggle">Offline Snapshot</button>
+    <button class="btn secondary toggle" id="diff-toggle">Historical Diff</button>
+  </div>
+  <pre class="snap" id="snapshot-view" hidden></pre>
+  <div id="diff-view" hidden></div>
+</aside>
+
+<!-- Floating challenge pill -->
+<div id="challenge-pill" role="status">
+  <h3>Site access needs you</h3>
+  <div id="challenge-list"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+let lastResearchId = null;
+let currentSources = [];       // sources of last completed research, in order
+let drawerEvidence = null;
+
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.style.display = "block";
+  setTimeout(() => { t.style.display = "none"; }, 2600);
+}
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+async function api(path, opts){
+  const r = await fetch(path, Object.assign({headers:{"Content-Type":"application/json"}}, opts||{}));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || (r.status + " " + r.statusText));
+  return j;
+}
+
+/* ---------------- navigation ---------------- */
+$("#main-nav").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-view]");
+  if (!btn) return;
+  $$("#main-nav button").forEach(b => b.classList.toggle("active", b === btn));
+  $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + btn.dataset.view));
+  const v = btn.dataset.view;
+  if (v === "graph") loadGraph();
+  if (v === "timeline") loadTimeline();
+  if (v === "watchlists") { loadWatchlists(); loadAlerts(); }
+  if (v === "providers") { loadProviders(); loadSeeds(); }
+  if (v === "diagnostics") loadDiagnostics();
+});
+
+/* ---------------- research ---------------- */
+function traceEvent(name, data){
+  const log = $("#trace-log");
+  const div = document.createElement("div");
+  div.className = "ev";
+  div.textContent = "[" + name + "] " + JSON.stringify(data).slice(0, 300);
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  const counts = {};
+  $$("#trace-log .ev").forEach(el => {
+    const m = el.textContent.match(/^\[(.+?)\]/);
+    if (m) counts[m[1]] = (counts[m[1]] || 0) + 1;
+  });
+  $("#trace-counts").textContent = Object.entries(counts).map(([k,v]) => k + "×" + v).join(" · ");
+}
+
+function renderAnswer(text){
+  const area = $("#answer-area");
+  const order = new Map(currentSources.map((s, i) => [s.passage_id, i + 1]));
+  area.innerHTML = esc(text).replace(/\[E:(\d+)\]/g, (m, id) => {
+    const n = order.get(Number(id));
+    return n ? '<button class="cite" data-evidence="' + id + '">[' + n + ']</button>' : "";
+  });
+  area.querySelectorAll(".cite").forEach(b => b.addEventListener("click", () => openDrawer(Number(b.dataset.evidence))));
+}
+
+function renderSources(){
+  const list = $("#sources-list");
+  list.innerHTML = "";
+  currentSources.forEach((s, i) => {
+    const row = document.createElement("div");
+    row.className = "src-row";
+    row.innerHTML = "<b>[" + (i + 1) + "]</b><span class='mono'>" + esc(s.url) + "</span>";
+    row.addEventListener("click", () => openDrawer(s.passage_id));
+    list.appendChild(row);
+  });
+}
+
+async function runResearch(){
+  const query = $("#query-input").value.trim();
+  if (!query) { toast("Enter a query first"); return; }
+  $("#trace-log").innerHTML = "";
+  $("#answer-panel").hidden = true;
+  currentSources = [];
+  const created = await api("/api/research", {method: "POST", body: JSON.stringify({
+    query, scope: $("#scope-select").value, depth: $("#depth-select").value
+  })});
+  lastResearchId = created.research_id;
+  const es = new EventSource("/api/research/" + lastResearchId + "/stream");
+  ["phase1.ready","query.expanded","source.discovered","crawl.waiting",
+   "challenge.detected","document.indexed","contradiction.detected",
+   "synthesis.delta","citation.validated","research.completed"].forEach(name => {
+    es.addEventListener(name, (ev) => {
+      const data = JSON.parse(ev.data);
+      traceEvent(name, data);
+      if (name === "synthesis.delta"){
+        $("#answer-panel").hidden = false;
+        renderAnswer(data.answer || "");
+      }
+      if (name === "research.completed"){
+        es.close();
+        $("#answer-panel").hidden = false;
+        loadResearchResult(lastResearchId);
+      }
+    });
+  });
+  es.onerror = () => { es.close(); loadResearchResult(lastResearchId); };
+}
+
+async function loadResearchResult(id){
+  try{
+    const j = await api("/api/research/" + id);
+    currentSources = j.sources || [];
+    if (j.answer) renderAnswer(j.answer);
+    renderSources();
+    $("#answer-panel").hidden = false;
+    if (!$("#trace-log").dataset.seeded){
+      (j.events || []).forEach(n => traceEvent(n, {}));
+      $("#trace-log").dataset.seeded = "1";
+    }
+  }catch(e){ toast("Could not load research result: " + e.message); }
+}
+$("#run-btn").addEventListener("click", runResearch);
+$("#query-input").addEventListener("keydown", (e) => { if (e.key === "Enter") runResearch(); });
+$("#answer-area").addEventListener("click", (e) => {
+  const b = e.target.closest(".cite");
+  if (b) openDrawer(Number(b.dataset.evidence));
+});
+
+/* ---------------- drawer ---------------- */
+async function openDrawer(evidenceId){
+  try{
+    const ev = await api("/api/evidence/" + evidenceId);
+    drawerEvidence = ev;
+    $("#drawer-url").textContent = ev.url;
+    const indep = ev.independent_source_count || 1;
+    const badge = $("#drawer-badge-independent");
+    badge.textContent = indep > 1 ? ("independent sources: " + indep) : "single source (mirrors collapsed: " + (indep - 1) + ")";
+    badge.className = "badge " + (indep > 1 ? "indep" : "mirror");
+    $("#drawer-badge-version").textContent = "version v" + ev.version;
+    const infra = ev.infra || {};
+    $("#drawer-infra").textContent = "infra fingerprint · favicon: " + (infra.favicon_mmh3 || "—") +
+      " · header-order: " + (infra.header_order_hash || "—") + " · dom-skeleton: " + (infra.dom_skeleton_hash || "—");
+    $("#drawer-quote").innerHTML = "<mark>" + esc(ev.quote || ev.text || "") + "</mark>";
+    $("#snapshot-view").textContent = ev.snapshot_markdown || "(no snapshot text)";
+    const dv = $("#diff-view");
+    dv.innerHTML = (ev.diff_history || []).length
+      ? (ev.diff_history || []).map(d =>
+          "<div class='timeline-item mono'>v" + esc(d.from_version) + " → v" + esc(d.to_version) +
+          " · " + esc(new Date(d.created_at * 1000).toISOString()) +
+          "<pre class='snap'>" + esc(JSON.stringify(d.diff_json, null, 1).slice(0, 4000)) + "</pre></div>").join("")
+      : "<div class='empty'>No historical diffs for this source yet.</div>";
+    $("#drawer").classList.add("open");
+  }catch(e){ toast("Evidence load failed: " + e.message); }
+}
+$("#drawer-close").addEventListener("click", () => $("#drawer").classList.remove("open"));
+$("#copy-url-btn").addEventListener("click", async () => {
+  if (!drawerEvidence) return;
+  try{ await navigator.clipboard.writeText(drawerEvidence.url); toast("Full URL copied"); }
+  catch(e){ toast("Copy failed: " + e.message); }
+});
+$("#snapshot-toggle").addEventListener("click", () => {
+  const el = $("#snapshot-view"); el.hidden = !el.hidden;
+});
+$("#diff-toggle").addEventListener("click", () => {
+  const el = $("#diff-view"); el.hidden = !el.hidden;
+});
+
+/* ---------------- challenges pill ---------------- */
+async function pollChallenges(){
+  try{
+    const j = await api("/api/challenges");
+    const list = $("#challenge-list");
+    const pill = $("#challenge-pill");
+    if (!j.challenges || !j.challenges.length){ pill.style.display = "none"; return; }
+    pill.style.display = "block";
+    list.innerHTML = "";
+    j.challenges.slice(0, 6).forEach(c => {
+      const row = document.createElement("div");
+      row.className = "chal";
+      const label = c.kind === "WAITING_LOBBY"
+        ? "WAITING_LOBBY · " + c.host + " · resumes in " + Math.max(0, Math.round(c.resume_in_s || 0)) + "s"
+        : "CHALLENGE_REQUIRED · " + c.host;
+      row.innerHTML = "<span class='mono'>" + esc(label) + "</span>" +
+        "<button class='unlock' data-host='" + esc(c.host) + "'>Unlock Site</button>";
+      list.appendChild(row);
+    });
+    list.querySelectorAll(".unlock").forEach(b => b.addEventListener("click", async () => {
+      const host = b.dataset.host;
+      await api("/api/challenges/" + encodeURIComponent(host) + "/unlock", {method: "POST", body: "{}"});
+      toast("Unlock started for " + host + " — solve it in the browser window");
+      setTimeout(pollChallenges, 4000);
+    }));
+  }catch(e){ /* diagnostics endpoint may be warming up */ }
+}
+setInterval(pollChallenges, 5000);
+pollChallenges();
+
+/* ---------------- entity graph (canvas) ---------------- */
+const graphState = {nodes: [], edges: [], pos: new Map(), panX: 0, panY: 0, scale: 1, selected: null, dragging: false, lastX: 0, lastY: 0, moved: 0};
+async function loadGraph(){
+  try{
+    const j = await api("/api/graph/" + (lastResearchId || "all"));
+    graphState.nodes = j.nodes || [];
+    graphState.edges = j.edges || [];
+    layoutGraph();
+    drawGraph();
+    $("#graph-info").innerHTML = "<span class='muted'>" + graphState.nodes.length + " nodes · " + graphState.edges.length + " edges. Drag to pan, scroll to zoom, click a node.</span>";
+  }catch(e){ toast("Graph load failed: " + e.message); }
+}
+function layoutGraph(){
+  const cv = $("#graph-canvas");
+  const cx = cv.width / 2, cy = cv.height / 2;
+  graphState.pos = new Map();
+  const nodes = graphState.nodes;
+  nodes.forEach((n, i) => {
+    const a = (i / Math.max(1, nodes.length)) * Math.PI * 2;
+    const r = Math.min(cv.width, cv.height) * 0.32 * (0.4 + (i % 5) / 6);
+    graphState.pos.set(n.id, {x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r});
+  });
+  const idx = new Map(nodes.map(n => [n.id, n]));
+  for (let iter = 0; iter < 120; iter++){
+    for (let i = 0; i < nodes.length; i++){
+      for (let j = i + 1; j < nodes.length; j++){
+        const a = graphState.pos.get(nodes[i].id), b = graphState.pos.get(nodes[j].id);
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d2 = dx * dx + dy * dy + 0.01;
+        const f = Math.min(6, 2600 / d2);
+        const d = Math.sqrt(d2);
+        a.x -= (dx / d) * f; a.y -= (dy / d) * f;
+        b.x += (dx / d) * f; b.y += (dy / d) * f;
+      }
+    }
+    for (const e of graphState.edges){
+      const a = graphState.pos.get(e.source), b = graphState.pos.get(e.target);
+      if (!a || !b) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = (d - 130) * 0.02;
+      a.x += (dx / d) * f; a.y += (dy / d) * f;
+      b.x -= (dx / d) * f; b.y -= (dy / d) * f;
+    }
+    void idx;
+  }
+}
+function drawGraph(){
+  const cv = $("#graph-canvas"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.save();
+  ctx.translate(graphState.panX, graphState.panY);
+  ctx.scale(graphState.scale, graphState.scale);
+  ctx.strokeStyle = "#26303f"; ctx.lineWidth = 1;
+  for (const e of graphState.edges){
+    const a = graphState.pos.get(e.source), b = graphState.pos.get(e.target);
+    if (!a || !b) continue;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  for (const n of graphState.nodes){
+    const p = graphState.pos.get(n.id);
+    if (!p) continue;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, n.type === "document" ? 7 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = n.id === graphState.selected ? "#ffb454" : (n.type === "document" ? "#5ea2ff" : "#39d3a4");
+    ctx.fill();
+    ctx.fillStyle = "#8fa3bd";
+    ctx.font = "10px system-ui";
+    ctx.fillText(String(n.label).slice(0, 42), p.x + 9, p.y + 3);
+  }
+  ctx.restore();
+}
+function canvasPoint(ev){
+  const cv = $("#graph-canvas"), r = cv.getBoundingClientRect();
+  return {x: (ev.clientX - r.left - graphState.panX) / graphState.scale,
+          y: (ev.clientY - r.top - graphState.panY) / graphState.scale};
+}
+(function bindGraph(){
+  const cv = $("#graph-canvas");
+  cv.addEventListener("mousedown", (e) => {
+    graphState.dragging = true; graphState.moved = 0;
+    graphState.lastX = e.clientX; graphState.lastY = e.clientY;
+  });
+  cv.addEventListener("mousemove", (e) => {
+    if (!graphState.dragging) return;
+    const dx = e.clientX - graphState.lastX, dy = e.clientY - graphState.lastY;
+    graphState.moved += Math.abs(dx) + Math.abs(dy);
+    graphState.panX += dx; graphState.panY += dy;
+    graphState.lastX = e.clientX; graphState.lastY = e.clientY;
+    drawGraph();
+  });
+  cv.addEventListener("mouseup", (e) => {
+    graphState.dragging = false;
+    if (graphState.moved > 4) return;
+    const p = canvasPoint(e);
+    let best = null, bestD = 1e9;
+    for (const n of graphState.nodes){
+      const q = graphState.pos.get(n.id);
+      if (!q) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bestD){ bestD = d; best = n; }
+    }
+    if (best && bestD < 14 / graphState.scale){
+      graphState.selected = best.id;
+      $("#graph-info").innerHTML = "<b>" + esc(best.type) + "</b> · <span class='mono'>" + esc(best.label) + "</span>" +
+        (best.url ? "<br><span class='mono muted'>" + esc(best.url) + "</span>" : "");
+    }
+    drawGraph();
+  });
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const f = e.deltaY < 0 ? 1.12 : 0.9;
+    graphState.scale = Math.max(0.25, Math.min(4, graphState.scale * f));
+    drawGraph();
+  }, {passive: false});
+})();
+
+/* ---------------- timeline ---------------- */
+async function loadTimeline(){
+  try{
+    const j = await api("/api/timeline/" + (lastResearchId || "all"));
+    const el = $("#timeline-list");
+    el.innerHTML = "";
+    if (!j.events.length){ el.innerHTML = "<div class='empty'>No timeline events yet.</div>"; return; }
+    for (const ev of j.events){
+      const d = document.createElement("div");
+      d.className = "timeline-item";
+      const when = ev.ts ? new Date(ev.ts * 1000).toISOString() : "—";
+      d.innerHTML = "<span class='mono muted'>" + esc(when) + "</span> " +
+        "<span class='badge'>" + esc(ev.type) + "</span> <span class='mono'>" + esc(ev.url) + "</span>" +
+        (ev.title ? " — " + esc(ev.title) : "") +
+        (ev.from_version != null ? " <span class='muted'>v" + esc(ev.from_version) + " → v" + esc(ev.to_version) + "</span>" : "");
+      el.appendChild(d);
+    }
+  }catch(e){ toast("Timeline load failed: " + e.message); }
+}
+
+/* ---------------- watchlists & alerts ---------------- */
+async function loadWatchlists(){
+  try{
+    const j = await api("/api/watchlists");
+    const el = $("#watchlist-list");
+    el.innerHTML = "";
+    if (!j.watchlists.length){ el.innerHTML = "<div class='empty'>No watchlists yet.</div>"; return; }
+    for (const w of j.watchlists){
+      const row = document.createElement("div");
+      row.className = "src-row";
+      row.innerHTML = "<span>" + esc(w.topic) + "</span>" +
+        "<span class='muted mono'>" + esc(w.query || "") + "</span>" +
+        "<span class='badge'>" + esc(w.interval_sec) + "s · " + (w.enabled ? "enabled" : "disabled") + "</span>" +
+        "<button class='btn secondary' data-del='" + w.id + "'>Delete</button>";
+      el.appendChild(row);
+    }
+    el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+      await api("/api/watchlists/" + b.dataset.del, {method: "DELETE"});
+      loadWatchlists();
+    }));
+  }catch(e){ toast("Watchlists load failed: " + e.message); }
+}
+async function loadAlerts(){
+  try{
+    const j = await api("/api/alerts");
+    const el = $("#alerts-list");
+    el.innerHTML = "";
+    if (!j.alerts.length){ el.innerHTML = "<div class='empty'>No alerts yet.</div>"; return; }
+    for (const a of j.alerts){
+      const d = document.createElement("div");
+      d.className = "timeline-item";
+      d.innerHTML = "<span class='badge'>" + esc(a.severity || "info") + "</span> " +
+        esc(a.title || "") + " <span class='mono muted'>" + esc(a.url || "") + "</span><br>" +
+        "<span class='muted'>" + esc((a.snippet || "").slice(0, 220)) + "</span>";
+      el.appendChild(d);
+    }
+  }catch(e){ toast("Alerts load failed: " + e.message); }
+}
+$("#watchlist-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await api("/api/watchlists", {method: "POST", body: JSON.stringify({
+    topic: $("#wl-topic").value, query: $("#wl-query").value,
+    interval_sec: Number($("#wl-interval").value || 300)
+  })});
+  $("#wl-topic").value = ""; $("#wl-query").value = "";
+  toast("Watchlist added");
+  loadWatchlists();
+});
+
+/* ---------------- providers & seeds ---------------- */
+async function loadProviders(){
+  try{
+    const j = await api("/api/providers");
+    const body = $("#providers-body");
+    body.innerHTML = "";
+    if (!j.providers.length){ body.innerHTML = "<tr><td colspan='7' class='muted'>No providers configured — the workstation runs in extractive mode.</td></tr>"; return; }
+    for (const p of j.providers){
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(p.name) + "</td><td class='mono'>" + esc(p.model) + "</td>" +
+        "<td>" + esc(p.role) + "</td><td>" + esc(p.priority) + "</td>" +
+        "<td>" + (p.enabled ? "yes" : "no") + "</td><td class='mono'>" + esc(p.api_key || "—") + "</td>" +
+        "<td><div class='row-actions'>" +
+        "<button class='btn secondary' data-test='" + esc(p.name) + "'>Test</button>" +
+        "<button class='btn danger' data-del='" + esc(p.name) + "'>Delete</button></div></td>";
+      body.appendChild(tr);
+    }
+    body.querySelectorAll("[data-test]").forEach(b => b.addEventListener("click", async () => {
+      const r = await api("/api/providers/" + encodeURIComponent(b.dataset.test) + "/test", {method: "POST", body: "{}"});
+      $("#provider-test-result").textContent = b.dataset.test + ": ok=" + r.ok +
+        " status=" + r.status + " latency_ms=" + r.latency_ms + (r.error ? " error=" + r.error : "");
+    }));
+    body.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+      await api("/api/providers/" + encodeURIComponent(b.dataset.del), {method: "DELETE"});
+      loadProviders();
+    }));
+  }catch(e){ toast("Providers load failed: " + e.message); }
+}
+$("#provider-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await api("/api/providers", {method: "POST", body: JSON.stringify({
+    name: $("#prov-name").value, base_url: $("#prov-base-url").value,
+    api_key: $("#prov-api-key").value, model: $("#prov-model").value,
+    role: $("#prov-role").value, priority: Number($("#prov-priority").value || 100),
+    context_window: Number($("#prov-context").value || 32768),
+    output_reserve: Number($("#prov-output-reserve").value || 4096), enabled: true
+  })});
+  toast("Provider saved");
+  loadProviders();
+});
+async function loadSeeds(){
+  try{
+    const tier = $("#seeds-tier-filter").value;
+    const j = await api("/api/seeds" + (tier ? "?tier=" + encodeURIComponent(tier) : ""));
+    $("#seeds-count").textContent = j.count + " seeds";
+    $("#seeds-list").innerHTML = (j.seeds || []).slice(0, 300).map(s =>
+      "<div>" + esc(s.url) + " <span class='muted'>[" + esc(s.tier || "") + " #" + esc(s.priority) + "]</span></div>").join("");
+  }catch(e){ toast("Seeds load failed: " + e.message); }
+}
+$("#seeds-tier-filter").addEventListener("change", loadSeeds);
+$("#seed-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await api("/api/seeds", {method: "POST", body: JSON.stringify({
+    seeds: [{url: $("#seed-url-input").value, tier: $("#seed-tier-input").value || "user", priority: 50}]
+  })});
+  toast("Seeds merged: +" + r.added + " (total " + r.total + ")");
+  $("#seed-url-input").value = "";
+  loadSeeds();
+});
+
+/* ---------------- diagnostics / backup / export ---------------- */
+async function loadDiagnostics(){
+  try{
+    const j = await api("/api/diagnostics");
+    $("#diag-content").textContent = JSON.stringify(j, null, 2);
+  }catch(e){ $("#diag-content").textContent = "Diagnostics unavailable: " + e.message; }
+}
+$("#diag-refresh").addEventListener("click", loadDiagnostics);
+$("#backup-btn").addEventListener("click", async () => {
+  try{
+    const r = await api("/api/backup", {method: "POST", body: "{}"});
+    $("#restore-path").value = r.path;
+    $("#backup-result").textContent = "Backup written: " + r.path + " · sha256 " + r.sha256;
+    toast("Backup created");
+  }catch(e){ $("#backup-result").textContent = "Backup failed: " + e.message; }
+});
+$("#restore-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try{
+    const r = await api("/api/restore", {method: "POST", body: JSON.stringify({path: $("#restore-path").value})});
+    $("#backup-result").textContent = "Restore verified & applied. Pre-restore snapshot: " + (r.pre_restore_snapshot || "—");
+    toast("Restore complete (checksum verified)");
+    loadDiagnostics();
+  }catch(e){ $("#backup-result").textContent = "Restore refused: " + e.message; }
+});
+$("#export-btn").addEventListener("click", async () => {
+  try{
+    const id = lastResearchId || "all";
+    const r = await api("/api/export/" + id, {method: "POST", body: JSON.stringify({format: "bundle"})});
+    $("#backup-result").textContent = "Bundle exported to: " + r.bundle_dir;
+    toast("Investigation bundle exported");
+  }catch(e){ $("#backup-result").textContent = "Export failed: " + e.message; }
+});
+
+/* initial diagnostics warm-up for the challenge pill etc. */
+pollChallenges();
+</script>
+</body>
+</html>

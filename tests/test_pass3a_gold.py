@@ -186,7 +186,8 @@ def test_backup_restore_roundtrip_and_tamper_rejection(tmp_path):
 # --- requirements.txt ---------------------------------------------------------------
 _ALIASES = {"bs4": "beautifulsoup4", "PIL": "pillow", "dotenv": "python-dotenv",
             "magic": "python-magic", "socks": "pysocks", "sqlite_vec": "sqlite-vec",
-            "yaml": "pyyaml", "sklearn": "scikit-learn", "yara": "yara-python"}
+            "yaml": "pyyaml", "sklearn": "scikit-learn", "yara": "yara-python",
+            "webview": "pywebview"}
 _EXEMPT = {"compression"}  # Python 3.14 stdlib, lazily imported w/ fallback in db.py
 
 
