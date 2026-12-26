@@ -99,8 +99,11 @@ class Config:
         # Basic Flask configuration (Already handled above)
         # Database (Already handled above)
 
-        # Create data directory if it doesn't exist (Moved directory creation)
-        os.makedirs(os.path.dirname(os.path.abspath(self.DATABASE_URL)), exist_ok=True)
+        # Create the DATABASE_PATH parent directory. (The old code derived
+        # this from DATABASE_URL, so the default 'sqlite:///vireon_intel.db'
+        # created a literal './sqlite:' directory in the cwd.)
+        _db_parent = Path(self.DATABASE_PATH).expanduser().resolve().parent
+        _db_parent.mkdir(parents=True, exist_ok=True)
 
         # Create default directories if they don't exist
         os.makedirs(self.SCREENSHOTS_DIR, exist_ok=True)

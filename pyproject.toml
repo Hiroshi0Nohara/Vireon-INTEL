@@ -87,8 +87,8 @@ Repository = "https://github.com/vireon-intel/vireon-intel.git"
 Changelog = "https://github.com/vireon-intel/vireon-intel/blob/main/CHANGELOG.md"
 
 [project.scripts]
-vireon-intel = "main:main"
-vireon = "main:main"
+vireon-intel = "main:cli"
+vireon = "main:cli"
 
 [tool.setuptools]
 packages = ["core", "utils", "core.analyzers", "core.crawlers", "core.search"]

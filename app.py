@@ -261,7 +261,7 @@ def create_app():
                 'base_url': 'https://openrouter.ai/api/v1', 'api_key': None,
                 'has_api_key': False})
 
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         provider = (data.get('provider') or '').strip().lower()
         model_name = (data.get('model_name') or '').strip()
         base_url = (data.get('base_url') or '').strip()
@@ -298,7 +298,7 @@ def create_app():
     @app.route('/api/investigate', methods=['POST'])
     def start_investigation():
         """Start a new OSINT investigation"""
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         query = data.get('query', '').strip()
         
         if not query:
@@ -757,7 +757,7 @@ def create_app():
 
     @app.route('/api/local/ingest', methods=['POST'])
     def local_ingest():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         if data.get('directory'):
             return jsonify({'success': True, **local_index.import_directory(
                 directory=data['directory'], category=data.get('category', 'imported'))})
@@ -768,14 +768,14 @@ def create_app():
 
     @app.route('/api/local/remove', methods=['POST'])
     def local_remove():
-        url = (request.get_json() or {}).get('url', '')
+        url = (request.get_json(silent=True) or {}).get('url', '')
         if not url:
             return jsonify({'error': 'url required'}), 400
         return jsonify({'success': local_index.remove_document(url)})
 
     @app.route('/api/seed/load', methods=['POST'])
     def seed_load():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         path = data.get('path')
         result = seed_loader.load_file(path, source='user-file') if path \
             else seed_loader.load_bundled_seedlist()
@@ -792,7 +792,7 @@ def create_app():
     @app.route('/api/analyze/iocs', methods=['POST'])
     def analyze_iocs():
         from core.analyzers.ioc_extractor import IOCExtractor
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         text = data.get('text', '') or data.get('content', '')
         if not text:
             return jsonify({'error': 'text is required'}), 400
@@ -828,7 +828,7 @@ def create_app():
     def monitor_keywords():
         if request.method == 'GET':
             return jsonify({'keywords': get_monitor().list_keywords()})
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         action = data.get('action', 'add')
         keyword = (data.get('keyword') or '').strip()
         if not keyword:
@@ -850,7 +850,7 @@ def create_app():
 
     @app.route('/api/monitor/alerts/status', methods=['POST'])
     def monitor_alerts_status():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         return jsonify({'success': True,
                         'updated': get_monitor().mark_alerts(data.get('status', 'read'), data.get('ids'))})
 
@@ -862,7 +862,7 @@ def create_app():
 
     @app.route('/api/license/activate', methods=['POST'])
     def license_activate():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         key = (data.get('key') or '').strip()
         if not key:
             return jsonify({'success': False, 'message': 'License key required'}), 400
@@ -877,7 +877,7 @@ def create_app():
 
     @app.route('/api/hs/probe', methods=['POST'])
     def hs_probe():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         address = (data.get('address') or data.get('url') or '').strip()
         if not address:
             return jsonify({'error': 'address is required'}), 400
@@ -891,7 +891,7 @@ def create_app():
 
     @app.route('/api/crawl/crawl4ai', methods=['POST'])
     def crawl_crawl4ai():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         urls = data.get('urls') or ([data.get('url')] if data.get('url') else [])
         if not urls:
             return jsonify({'error': 'Provide urls[] or a url'}), 400
@@ -966,7 +966,7 @@ def create_app():
 
     @app.route('/api/research', methods=['POST'])
     def research():
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         query = (data.get('query') or '').strip()
         if not query:
             return jsonify({'error': 'query is required'}), 400
@@ -1036,7 +1036,7 @@ def create_app():
     @app.route('/api/research/stream', methods=['POST'])
     def research_stream():
         """Stream the synthesized answer as Server-Sent Events (text chunks)."""
-        data = request.get_json() or {}
+        data = request.get_json(silent=True) or {}
         query = (data.get('query') or '').strip()
         if not query:
             return jsonify({'error': 'query is required'}), 400

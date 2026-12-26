@@ -139,8 +139,8 @@ setup(
     extras_require=extras_require,
     entry_points={
         "console_scripts": [
-            "vireon-intel=main:main",
-            "vireon=main:main",
+            "vireon-intel=main:cli",
+            "vireon=main:cli",
         ],
     },
     zip_safe=False,

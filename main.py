@@ -238,22 +238,41 @@ async def main():
                     metadata = await metadata_extractor.extract(result['url'])
                     analyzed_results.append({
                         'url': result['url'],
-                        'title': result['title'],
-                        'description': result['description'],
+                        'title': result.get('title', ''),
+                        'description': result.get('description', ''),
                         'metadata': metadata
                     })
 
                 # Generate AI-powered summary
                 summary = await ai_client.generate_summary(args.query, analyzed_results, args.model)
 
-                # Generate report
-                output_file = args.output or f"investigation_{args.query.replace(' ', '_')}"
-                report_path = await report_generator.generate_report(
-                    query=args.query,
-                    results=analyzed_results,
-                    summary=summary,
-                    filename=output_file
-                )
+                # Persist, then render through the real sync ReportGenerator API
+                # (the old code awaited a non-existent generate_report()).
+                import json as _json
+                import shutil
+                from utils.database import get_db
+                db = get_db()
+                cursor = db.execute(
+                    "INSERT INTO investigations (query, refined_query, status,"
+                    " results_count, summary, created_at)"
+                    " VALUES (?, ?, 'completed', ?, ?, CURRENT_TIMESTAMP)",
+                    (args.query, refined_query, len(analyzed_results), summary))
+                investigation_id = cursor.lastrowid
+                for r in analyzed_results:
+                    db.execute(
+                        "INSERT INTO crawl_results (investigation_id, url, title,"
+                        " description, metadata, created_at)"
+                        " VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                        (investigation_id, r['url'], r.get('title', ''),
+                         r.get('description', ''), _json.dumps(r.get('metadata', {}))))
+                db.commit()
+                db.close()
+                report_path = report_generator.generate_investigation_report(investigation_id)
+                if args.output:
+                    out_name = args.output if args.output.endswith('.html') else args.output + '.html'
+                    Path('reports').mkdir(exist_ok=True)
+                    shutil.copy(report_path, Path('reports') / out_name)
+                    report_path = str(Path('reports') / out_name)
 
                 logger.info(f"📊 Investigation complete! Report saved to: {report_path}")
                 
@@ -304,6 +323,18 @@ async def main():
         except Exception as e:
             logger.error(f"Failed to start Flask app: {e}")
             sys.exit(1)
+
+def cli():
+        """Synchronous console-script entry point (pyproject/setup.py).
+
+        `main()` is async, so registering it directly as a console script
+        returned a coroutine that was never awaited. This wrapper is what
+        `vireon-intel` / `vireon` commands actually call."""
+        try:
+            asyncio.run(main())
+        except KeyboardInterrupt:
+            sys.exit(0)
+
 
 if __name__ == "__main__":
     try:

@@ -41,7 +41,7 @@ def main():
     print("Vireon-INTEL install verification\n")
 
     # 1. Source files present
-    required = ["app.py", "config.py", "config.json", "main.py", "requirements.txt"]
+    required = ["app.py", "config.py", "main.py", "requirements.txt"]  # config.json is optional (config.py defaults)
     for f in required:
         check(f"file: {f}", (ROOT / f).exists())
 

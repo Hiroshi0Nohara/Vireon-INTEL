@@ -243,13 +243,6 @@ class TorchSearch:
             'available_mirrors': len(self.torch_urls),
             'tor_connected': self.tor_manager.is_connected()
         }
-        results = results[:max_results]
-        
-        # Cache results
-        self.search_cache[cache_key] = results
-        
-        print(f"✅ TORCH search completed: {len(results)} results")
-        return results
     
     async def find_working_torch_url(self):
         """

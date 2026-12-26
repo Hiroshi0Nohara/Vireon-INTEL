@@ -28,7 +28,7 @@ comprehensive_analyzer = ComprehensiveAnalyzer()
 def multi_engine_search():
     """Enhanced multi-engine search across all darkweb search engines"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         query = data.get('query', '')
         engines = data.get('engines', None)  # None = use all engines
         max_workers = data.get('max_workers', 10)
@@ -71,7 +71,7 @@ def get_search_engines():
 def test_engine_connectivity():
     """Test connectivity to search engines"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         engine_name = data.get('engine_name', None)
         
         results = multi_search.test_engine_connectivity(engine_name)
@@ -86,7 +86,7 @@ def test_engine_connectivity():
 def enhanced_crawl():
     """Enhanced crawling with comprehensive analysis"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         urls = data.get('urls', [])
         max_workers = data.get('max_workers', 5)
         use_selenium = data.get('use_selenium', False)
@@ -137,7 +137,7 @@ def get_crawl_statistics():
 def universal_scrape():
     """Universal scraping with automatic type detection"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         urls = data.get('urls', [])
         scrape_type = data.get('scrape_type', 'auto')
         max_workers = data.get('max_workers', 5)
@@ -170,7 +170,7 @@ def universal_scrape():
 def search_and_scrape():
     """Search and then scrape results"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         query = data.get('query', '')
         max_results = data.get('max_results', 20)
         
@@ -204,7 +204,7 @@ def get_scrape_statistics():
 def comprehensive_analyze():
     """Comprehensive analysis of webpage content"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         url = data.get('url', '')
         html_content = data.get('html_content', '')
         headers = data.get('headers', {})
@@ -257,7 +257,7 @@ def get_onion_directory():
 def search_onion_directory():
     """Search onion directory"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         query = data.get('query', '')
         
         if not query:
@@ -299,7 +299,7 @@ def get_random_onions():
 def create_advanced_investigation():
     """Create advanced investigation with enhanced features"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         target = data.get('target', '')
         investigation_type = data.get('type', 'comprehensive')  # comprehensive, marketplace, forum, etc.
         depth_level = data.get('depth_level', 2)
@@ -392,7 +392,7 @@ def create_advanced_investigation():
 def export_enhanced_results():
     """Export enhanced investigation results"""
     try:
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
         export_type = data.get('type', 'json')  # json, csv, html
         investigation_id = data.get('investigation_id', None)
         date_from = data.get('date_from', None)
