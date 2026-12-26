@@ -355,6 +355,17 @@ _SCHEMA_STATEMENTS = [
     """CREATE TRIGGER IF NOT EXISTS documents_au AFTER UPDATE ON documents BEGIN
         INSERT INTO docs_fts(docs_fts, rowid, title, body, url) VALUES('delete', old.id, old.title, old.body, old.url);
         INSERT INTO docs_fts(rowid, title, body, url) VALUES (new.id, new.title, new.body, new.url); END""",
+    # Gold Master Dec-2026: trigram FTS for exact substring lookup
+    # (56-char .onion / wallet / PGP fragments that unicode61 tokenizes away).
+    """CREATE VIRTUAL TABLE IF NOT EXISTS docs_trigram USING fts5(
+        title, body, url, content='documents', content_rowid='id', tokenize='trigram')""",
+    """CREATE TRIGGER IF NOT EXISTS documents_tri_ai AFTER INSERT ON documents BEGIN
+        INSERT INTO docs_trigram(rowid, title, body, url) VALUES (new.id, new.title, new.body, new.url); END""",
+    """CREATE TRIGGER IF NOT EXISTS documents_tri_ad AFTER DELETE ON documents BEGIN
+        INSERT INTO docs_trigram(docs_trigram, rowid, title, body, url) VALUES('delete', old.id, old.title, old.body, old.url); END""",
+    """CREATE TRIGGER IF NOT EXISTS documents_tri_au AFTER UPDATE ON documents BEGIN
+        INSERT INTO docs_trigram(docs_trigram, rowid, title, body, url) VALUES('delete', old.id, old.title, old.body, old.url);
+        INSERT INTO docs_trigram(rowid, title, body, url) VALUES (new.id, new.title, new.body, new.url); END""",
     """CREATE TABLE IF NOT EXISTS analysis_results (
         id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT, analysis_type TEXT, threat_level TEXT,
         categories TEXT, entities TEXT, findings TEXT, analysis_json TEXT,
@@ -408,8 +419,14 @@ def init_db_sync(db_path=None):
     try:
         with sqlite3.connect(path) as db:
             db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=NORMAL")
             for stmt in _SCHEMA_STATEMENTS:
                 db.execute(stmt)
+            try:  # backfill trigram index for pre-existing documents
+                db.execute("INSERT INTO docs_trigram(docs_trigram) VALUES('rebuild')")
+            except Exception:
+                pass
             default_key = getattr(config, 'OPENROUTER_API_KEY', '')
             db.execute(
                 """INSERT OR IGNORE INTO ai_configs (provider, model_name, base_url, api_key)
