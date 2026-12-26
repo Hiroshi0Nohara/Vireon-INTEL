@@ -76,18 +76,22 @@ class LocalIndex:
         except Exception:
             pass
 
+    @staticmethod
+    def _upsert(db, url, title, body, category, source):
+        ch = _content_hash(_clean_text(body))
+        db.execute(
+            """INSERT INTO documents (url, title, body, category, content_hash, source)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT(url) DO UPDATE SET title=excluded.title,
+                   body=excluded.body, category=excluded.category,
+                   content_hash=excluded.content_hash, source=excluded.source,
+                   fetched_at=CURRENT_TIMESTAMP""",
+            (url, _clean_text(title), _clean_text(body), category, ch, source))
+
     def index_document(self, url, title="", body="", category="", source="manual"):
         try:
             with sqlite3.connect(self.db_path) as db:
-                ch = _content_hash(_clean_text(body))
-                db.execute(
-                    """INSERT INTO documents (url, title, body, category, content_hash, source)
-                       VALUES (?, ?, ?, ?, ?, ?)
-                       ON CONFLICT(url) DO UPDATE SET title=excluded.title,
-                           body=excluded.body, category=excluded.category,
-                           content_hash=excluded.content_hash, source=excluded.source,
-                           fetched_at=CURRENT_TIMESTAMP""",
-                    (url, _clean_text(title), _clean_text(body), category, ch, source))
+                self._upsert(db, url, title, body, category, source)
                 db.commit()
             return True
         except Exception as exc:
@@ -95,13 +99,23 @@ class LocalIndex:
             return False
 
     def index_many(self, documents):
+        """Batch-index in ONE transaction (was: one connect+commit per doc,
+        an fsync per file during directory imports)."""
         ok = failed = 0
-        for d in documents:
-            if self.index_document(d.get("url",""), d.get("title",""), d.get("body",""),
-                                   d.get("category",""), d.get("source","manual")):
-                ok += 1
-            else:
-                failed += 1
+        try:
+            with sqlite3.connect(self.db_path) as db:
+                for d in documents:
+                    try:
+                        self._upsert(db, d.get("url", ""), d.get("title", ""),
+                                     d.get("body", ""), d.get("category", ""),
+                                     d.get("source", "manual"))
+                        ok += 1
+                    except Exception:
+                        failed += 1
+                db.commit()
+        except Exception as exc:
+            logger.error("index_many failed: %s", exc)
+            failed += max(0, len(documents) - ok - failed)
         return {"indexed": ok, "failed": failed}
 
     def remove_document(self, url):

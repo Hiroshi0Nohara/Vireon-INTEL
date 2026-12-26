@@ -8,6 +8,9 @@ import asyncio
 import threading
 import inspect
 from datetime import datetime
+import time as _time
+
+_PROCESS_STARTED_AT = _time.time()
 from flask import Flask, render_template, request, jsonify, send_from_directory
 
 from config import Config
@@ -151,7 +154,7 @@ def create_app():
         stats = {
             'total_investigations': investigation_count,
             'total_results': result_count,
-            'total_tools': 30,  # Number of integrated tools
+            'total_tools': len(search_engines) + len(crawlers) + len(analyzers),  # real, factory-built
             'active_connections': 1 if tor_manager.is_connected() else 0
         }
         
@@ -585,15 +588,10 @@ def create_app():
             ''', ('failed', str(e), investigation_id))
             db.commit()
             print(f"Investigation {investigation_id} failed: {e}")
-        finally:
-            # Release aiohttp sessions so the per-thread event loop closes cleanly.
-            try:
-                await ai_client.close()
-                for engine in search_engines.values():
-                    if hasattr(engine, 'close'):
-                        await engine.close()
-            except Exception:
-                pass
+        # NOTE: do NOT close the factory-shared ai_client / search engines
+        # here. Concurrent investigations share them; one job finishing must
+        # not kill another job's in-flight session. AIClient.get_session()
+        # already rebuilds its aiohttp session per event loop.
     
     @app.route('/api/statistics', methods=['GET'])
     def get_statistics():
@@ -612,60 +610,100 @@ def create_app():
                 return jsonify({
                     'total_investigations': total_investigations,
                     'total_results': total_results,
-                    'total_tools': 30,
+                    'total_tools': len(search_engines) + len(crawlers) + len(analyzers),
                     'active_connections': 1 if tor_manager.is_connected() else 0
                 })
         except Exception:
             return jsonify({
                 'total_investigations': 0,
                 'total_results': 0,
-                'total_tools': 30,
+                'total_tools': len(search_engines) + len(crawlers) + len(analyzers),
                 'active_connections': 0
             })
     
+    def _day_buckets():
+        """Real last-7-days counts from the DB (zero fake counters, Blueprint law 4c)."""
+        import sqlite3 as _sq
+        from datetime import timedelta as _td
+        today = datetime.utcnow().date()
+        days = [today - _td(days=i) for i in range(6, -1, -1)]
+        keys = [d.isoformat() for d in days]
+        inv = {k: 0 for k in keys}; res = {k: 0 for k in keys}; done = {k: 0 for k in keys}
+        try:
+            with _sq.connect(Config.DATABASE_PATH) as conn:
+                for created, status in conn.execute(
+                        "SELECT substr(created_at,1,10), status FROM investigations"):
+                    if created in inv:
+                        inv[created] += 1
+                        if status == 'completed':
+                            done[created] += 1
+                for (created,) in conn.execute(
+                        "SELECT substr(created_at,1,10) FROM crawl_results"):
+                    if created in res:
+                        res[created] += 1
+        except Exception:
+            pass
+        return ([d.strftime('%m-%d') for d in days],
+                [d.strftime('%a') for d in days],
+                [inv[k] for k in keys], [res[k] for k in keys], [done[k] for k in keys])
+
     @app.route('/api/statistics/trends', methods=['GET'])
     def get_statistics_trends():
-        """Get statistics trends"""
+        """Get statistics trends (real per-day DB counts, last 7 days)."""
+        labels, _names, inv, res, _done = _day_buckets()
         return jsonify({
-            'investigations_trend': [10, 15, 8, 12, 20, 18, 25],
-            'results_trend': [45, 67, 32, 78, 95, 123, 156],
-            'labels': ['Week -6', 'Week -5', 'Week -4', 'Week -3', 'Week -2', 'Week -1', 'This Week']
+            'investigations_trend': inv,
+            'results_trend': res,
+            'labels': labels
         })
-    
+
     @app.route('/api/investigations/trends', methods=['GET'])
     def get_investigations_trends():
-        """Get investigation trends"""
+        """Get investigation trends (real per-day counts + completion rate)."""
+        _labels, names, inv, _res, done = _day_buckets()
         return jsonify({
-            'recent_activity': [2, 5, 1, 3, 8, 4, 6],
-            'success_rate': [85, 92, 78, 88, 94, 91, 89],
-            'labels': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+            'recent_activity': inv,
+            'success_rate': [round(100 * d / i) if i else 0 for d, i in zip(done, inv)],
+            'labels': names
         })
-    
+
     @app.route('/api/alerts/recent', methods=['GET'])
     def get_recent_alerts():
-        """Get recent alerts"""
-        return jsonify({
-            'alerts': [
-                {
-                    'id': 1,
-                    'type': 'info',
-                    'message': 'System running normally',
-                    'timestamp': datetime.utcnow().isoformat()
-                }
-            ]
-        })
-    
+        """Most recent monitor alerts from the DB (real rows only)."""
+        import sqlite3 as _sq
+        alerts = []
+        try:
+            with _sq.connect(Config.DATABASE_PATH) as conn:
+                conn.row_factory = _sq.Row
+                rows = conn.execute(
+                    "SELECT id, severity, title, snippet, created_at FROM alerts"
+                    " ORDER BY created_at DESC, id DESC LIMIT 10").fetchall()
+            alerts = [{'id': r['id'], 'type': r['severity'] or 'info',
+                       'message': r['snippet'] or r['title'] or '',
+                       'timestamp': r['created_at']} for r in rows]
+        except Exception:
+            alerts = []
+        return jsonify({'alerts': alerts})
+
     @app.route('/api/analytics/top-domains', methods=['GET'])
     def get_top_domains():
-        """Get top domains analytics"""
-        return jsonify({
-            'domains': [
-                {'domain': 'example.onion', 'count': 15},
-                {'domain': 'test.onion', 'count': 8},
-                {'domain': 'demo.onion', 'count': 5}
-            ]
-        })
-    
+        """Top crawl-result hosts from the DB (real counts)."""
+        import sqlite3 as _sq
+        from collections import Counter as _Counter
+        from urllib.parse import urlparse as _urlparse
+        counts = _Counter()
+        try:
+            with _sq.connect(Config.DATABASE_PATH) as conn:
+                for (u,) in conn.execute(
+                        "SELECT url FROM crawl_results LIMIT 20000"):
+                    host = _urlparse(u or '').hostname
+                    if host:
+                        counts[host] += 1
+        except Exception:
+            pass
+        return jsonify({'domains': [
+            {'domain': h, 'count': c} for h, c in counts.most_common(10)]})
+
     @app.route('/api/system/health', methods=['GET'])
     def get_system_health():
         """Get detailed health/readiness status across every subsystem."""
@@ -728,7 +766,7 @@ def create_app():
             'counts': counts,
             'crawler_engines': crawler_engines,
             'browsers': browsers,
-            'uptime': '24h 15m',
+            'uptime': f"{int(_time.time() - _PROCESS_STARTED_AT)//3600}h {(int(_time.time() - _PROCESS_STARTED_AT)%3600)//60}m",
             'memory_usage_pct': mem,
             'cpu_usage_pct': cpu,
         })
@@ -1047,31 +1085,52 @@ def create_app():
         from flask import Response, stream_with_context
 
         def generate():
-            # Real lifecycle events streamed live as the job progresses
-            # (Blueprint §90-92: research.started, query.expanded, ...).
-            # research() collects genuine events into result['events'] — the
-            # client sees real progress, never fake counters.
+            # TRUE streaming: ResearchEvents' emitter callback fires
+            # synchronously on every lifecycle event; route each one into a
+            # queue from a worker thread so the client sees genuine progress
+            # as work happens (Blueprint §90-92, zero fake counters) instead
+            # of waiting for the whole research run to finish.
+            import queue as _queue
             from core.research.events import ResearchEvents
-            events = ResearchEvents()
-            result = dr.research(query, mode=mode, stream=True, events=events)
-            for e in events.events:
-                yield "data: " + json.dumps(e) + "\n\n"
-            # Sources + final chunk stream.
-            sources = result.get("sources", [])
-            src_payload = [{"url": s.get("url"), "title": s.get("title"),
-                            "score": s.get("score", 0)} for s in sources]
-            yield "data: " + json.dumps({"type": "sources", "data": src_payload}) + "\n\n"
-            ans = result.get("answer", "")
-            if isinstance(ans, (list, tuple)):
-                for c in ans:
-                    yield "data: " + json.dumps({"type": "chunk", "data": c}) + "\n\n"
-            elif isinstance(ans, str):
-                for c in ans.split(" "):
-                    if c:
-                        yield "data: " + json.dumps({"type": "chunk", "data": c + " "}) + "\n\n"
-            done_payload = {"sources": [{"url": s.get("url"),
-                                         "title": s.get("title")} for s in sources]}
-            yield "data: " + json.dumps({"type": "done", "data": done_payload}) + "\n\n"
+            q = _queue.Queue()
+            events = ResearchEvents(
+                emitter=lambda ev: q.put("data: " + json.dumps(ev) + "\n\n"))
+
+            def _worker():
+                try:
+                    result = dr.research(query, mode=mode, stream=True,
+                                         events=events)
+                    _emit_result(result)
+                except Exception as exc:  # surface, never swallow silently
+                    q.put("data: " + json.dumps(
+                        {"type": "error", "data": {"message": str(exc)}}) + "\n\n")
+                finally:
+                    q.put(None)
+
+            def _emit_result(result):
+                sources = result.get("sources", [])
+                src_payload = [{"url": s.get("url"), "title": s.get("title"),
+                                "score": s.get("score", 0)} for s in sources]
+                q.put("data: " + json.dumps({"type": "sources", "data": src_payload}) + "\n\n")
+                ans = result.get("answer", "")
+                if isinstance(ans, (list, tuple)):
+                    for c in ans:
+                        q.put("data: " + json.dumps({"type": "chunk", "data": c}) + "\n\n")
+                elif isinstance(ans, str):
+                    for c in ans.split(" "):
+                        if c:
+                            q.put("data: " + json.dumps({"type": "chunk", "data": c + " "}) + "\n\n")
+                done_payload = {"sources": [{"url": s.get("url"),
+                                             "title": s.get("title")} for s in sources]}
+                q.put("data: " + json.dumps({"type": "done", "data": done_payload}) + "\n\n")
+
+            threading.Thread(target=_worker, daemon=True).start()
+            while True:
+                item = q.get()
+                if item is None:
+                    break
+                yield item
+            return
 
         return Response(stream_with_context(generate()),
                         mimetype='text/event-stream',
