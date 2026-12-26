@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Vireon-INTEL Gold Master verification harness (Blueprint §C, Dec-2026 rev).
 
-Runs the 12 deterministic gates against the REAL mechanisms shipped in this
+Runs the deterministic gates against the REAL mechanisms shipped in this
 repository, using a local multi-route mock "darknet ecosystem" HTTP server
-(lobby page, CAPTCHA gate, forum with form search + pagination + hidden
-2-hop link) on an ephemeral localhost port. No Tor, no external network,
-no LLM — every gate is reproducible offline on any host.
+(503 2-second lobby, CAPTCHA gate, homepage -> sub-board -> form search +
+3-page pagination -> hidden 2-hop onion) on an ephemeral localhost port.
+Plus GATE_13: a real headless boot of `main.py --headless --no-tor
+--port 18765` exercised over HTTP and shut down cleanly.
 
-Exit code 0 iff all 12 gates PASS. Evidence over prose: nothing here is
-declared done by inspection, only by these assertions executing.
+No Tor, no external network, no LLM — every gate is reproducible offline
+on any host. Exit code 0 iff ALL gates PASS. Evidence over prose: nothing
+here is declared done by inspection, only by these assertions executing.
 """
 
 import os
@@ -60,6 +62,8 @@ class MockInternet:
     def __init__(self, valid_onion: str):
         self.valid_onion = valid_onion
         self.lobby_hits = 0
+        self.board_hits = 0
+        self.search_hits = []
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -88,10 +92,23 @@ class MockInternet:
                 if path == "/other":
                     return self._send(200, "<html><title>Other</title><body>other site</body></html>")
                 if path == "/":
+                    # Homepage deliberately has NO search form: the only path
+                    # into the forum is following the sub-board link.
                     return self._send(200, """<html><title>Forum Home</title><body>
-                        <form action="/search" method="GET"><input name="q"></form>
                         <a href="/board1">General Board</a></body></html>""")
+                if path == "/board1":
+                    outer.board_hits += 1
+                    page = int(qs.get("page", ["1"])[0])
+                    if page >= 3:
+                        return self._send(200, """<html><title>Board 1 p3</title><body>
+                            board page 3 threads</body></html>""")
+                    nxt = page + 1
+                    return self._send(200, f"""<html><title>Board 1</title><body>
+                        <form action="/search" method="GET"><input name="q"></form>
+                        board page {page}
+                        <a href="/board1?page={nxt}">page {nxt}</a></body></html>""")
                 if path == "/search":
+                    outer.search_hits.append(self.path)
                     page = int(qs.get("page", ["1"])[0])
                     if page >= 3:
                         return self._send(200, f"""<html><title>Results</title><body>
@@ -124,8 +141,8 @@ class MockInternet:
 
 
 def fetch(url, cookies=None):
-    """Stdlib fetcher for the mock ecosystem (test double for the Tor fetch
-    path; the frontier/classifier logic under test is transport-agnostic)."""
+    """Stdlib fetcher for lobby/captcha gates (transport-agnostic frontier
+    logic under test). G04 uses the real Scrapling transport instead."""
     headers = {"User-Agent": "GoldMasterGate/1.0"}
     if cookies:
         headers["Cookie"] = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
@@ -137,6 +154,18 @@ def fetch(url, cookies=None):
         body, status = e.read().decode("utf-8", "ignore"), e.code
     m = re.search(r"<title>(.*?)</title>", body, re.I | re.S)
     return status, body, (m.group(1) if m else "")
+
+
+def scrapling_fetch(url, cookies=None):
+    """Real Scrapling FetcherSession transport (Pass 4: no test double for
+    the traversal gate — actual production fetch stack against the mock)."""
+    from scrapling.fetchers import FetcherSession
+    jar = {c["name"]: c["value"] for c in (cookies or [])}
+    with FetcherSession() as session:
+        resp = session.get(url, cookies=jar)
+    body = resp.body.decode("utf-8", "ignore") if isinstance(resp.body, bytes) else (resp.text or "")
+    m = re.search(r"<title>(.*?)</title>", body, re.I | re.S)
+    return resp.status, body, (m.group(1) if m else "")
 
 
 STATE = {}
@@ -153,7 +182,10 @@ def _compile_first_party() -> None:
              "core/research/aliasing.py", "core/research/form_traversal.py",
              "core/research/duplicates.py", "core/tor/v3_address.py",
              "core/crawlers/challenges.py", "core/search/local_index.py",
-             "verify_gold_master.py"]
+             "config_manager.py", "db.py", "tor_manager.py", "entities_dedup.py",
+             "forum_parser.py", "browser_engine.py", "acquisition.py",
+             "retrieval_sag2.py", "rlm_synthesizer.py", "resource_governor.py",
+             "exporter.py", "verify_gold_master.py"]
     for rel in files:
         py_compile.compile(str(REPO_ROOT / rel), doraise=True)
     print(f"[PASS] COMPILE_FIRST_PARTY -- {len(files)} modules")
@@ -229,18 +261,25 @@ def g03():
 
 @gate("GATE_04_DEEP_TRAVERSAL_AND_2HOP")
 def g04():
+    """Pass 4: the ONLY path into the forum is the sub-board link on the
+    homepage (no form there). Transport is the real Scrapling stack."""
     from core.research.form_traversal import FormTraversal
     from core.acquisition import onion_checksum_ok
     mock, valid2 = STATE["mock"], STATE["valid"]  # mock ecosystem links `valid`
     ft = FormTraversal()
-    _s, home, _t = fetch(f"{mock.base}/")
-    form = ft.find_search_form(home, mock.base, "q")
-    check(form is not None, "search form not detected on homepage")
+    _s, home, _t = scrapling_fetch(f"{mock.base}/")
+    check(ft.find_search_form(home, mock.base, "q") is None,
+          "homepage unexpectedly has a form — sub-board path not forced")
+    check("/board1" in home, "sub-board link missing on homepage")
+    _s, board, _t = scrapling_fetch(f"{mock.base}/board1")
+    check(mock.board_hits >= 1, "sub-board was never fetched (link not followed)")
+    form = ft.find_search_form(board, mock.base, "q")
+    check(form is not None, "search form not detected on sub-board")
     submission = ft.build_submission(form, "alpha")
     check("q=alpha" in submission["url"], f"bad submission {submission}")
     visited, page_html, url = [], "", submission["url"]
     for _ in range(5):
-        _s, page_html, _t = fetch(url)
+        _s, page_html, _t = scrapling_fetch(url)
         visited.append(url)
         siblings = [u for u in ft.pagination_siblings(page_html, mock.base)
                     if u not in visited]
@@ -248,9 +287,11 @@ def g04():
             break
         url = siblings[0]
     check(len(visited) >= 3, f"pagination traversal stopped at {visited}")
+    check(len(mock.search_hits) >= 3, f"search endpoint hits: {mock.search_hits}")
     check(valid2 in page_html, "hidden 2-hop onion link not mined on page 3")
     check(onion_checksum_ok(f"http://{valid2}/hidden-thread"), "2-hop link fails checksum")
-    return f"form submit -> {len(visited)} pages -> mined valid 2-hop onion"
+    return (f"home -> /board1 (followed, hits={mock.board_hits}) -> form submit "
+            f"-> {len(visited)} pages -> mined valid 2-hop onion via Scrapling")
 
 
 @gate("GATE_05_CAPTCHA_COOKIE_BURST")
@@ -369,7 +410,20 @@ def g09():
     hybrid = sag.search_hybrid("alphavault escrow", limit=12)
     check(any("sag2" in h["sources"] for h in hybrid), "hybrid lacks sag2 leg")
     check(all(h["url"].startswith("http://") for h in hybrid), "url truncated")
-    return "100 passages; trigram substring hit; 2-hop bridge doc retrieved; RRF fused"
+    # Pass 4 addendum: the root GoldDB HybridRetriever (BM25+trigram+vec0+SAG2)
+    # must answer the same corpus class through the Pass-1/2 stack.
+    from db import GoldDB
+    from retrieval_sag2 import HybridRetriever
+    gdb = GoldDB(str(WORK / "g09_gold.db"))
+    gdb.add_document("http://a1.onion/t1",
+                     "AlphaVault escrow dispute admin announcement withdrawals seized")
+    gdb.add_document("http://b1.onion/t3",
+                     "escrow mirror dispute payout victims seized funds timeline")
+    hits = HybridRetriever(gdb).retrieve("alphavault escrow", top_k=5)
+    check(hits, "root HybridRetriever returned nothing")
+    check(any("alphavault" in h["text"].lower() for h in hits),
+          "root retriever missed alphavault passage")
+    return "100 passages; trigram substring hit; 2-hop bridge doc retrieved; RRF fused; root retriever OK"
 
 
 @gate("GATE_10_RLM_FREE_API_TOKEN_CAP")
@@ -418,43 +472,145 @@ def g11():
 
 @gate("GATE_12_OFFLINE_UI_AND_EXPORT")
 def g12():
-    from app import create_app
-    app = create_app()
-    app.config["TESTING"] = True
-    c = app.test_client()
-    home = c.get("/")
+    """Pass 4: FastAPI TestClient against the real Pass-3b app (no Flask)."""
+    import shutil
+    from fastapi.testclient import TestClient
+    import main as gold_main
+    from config_manager import ConfigManager, SeedManager
+    from db import GoldDB
+    from resource_governor import ResourceGovernor
+    from tor_manager import TorManager
+
+    db = GoldDB(str(WORK / "g12.db"))
+    db.add_document("http://goldgate.onion/doc",
+                    "offline goldgate document about alphavault escrow vendor")
+    app = gold_main.create_app(
+        db=db,
+        config_manager=ConfigManager(str(WORK / "g12_config.json")),
+        seed_manager=SeedManager(str(WORK / "g12_seeds.json")),
+        tor_manager=TorManager(tor_exe="/nonexistent/tor"),
+        governor=ResourceGovernor(mode="background", data_dir=str(WORK)))
+    client = TestClient(app)
+
+    home = client.get("/")
     check(home.status_code == 200, f"UI status {home.status_code}")
-    body = home.get_data(as_text=True)
-    check("fonts.googleapis.com" not in body and "cdn." not in body.lower(),
-          "CDN dependency found in UI")
-    check(c.get("/api/status").get_json()["status"] == "online", "status endpoint down")
-    ing = c.post("/api/local/ingest", json={"documents": [{
-        "url": "http://goldgate.onion/doc", "title": "Gold Gate",
-        "body": "offline goldgate document about alphavault escrow",
-        "category": "gate"}]})
-    check(ing.get_json().get("indexed") == 1, f"ingest failed: {ing.get_json()}")
-    found = c.get("/api/local/search?q=goldgate").get_json()
-    check(found["count"] >= 1, "offline local search found nothing")
-    # exports: HTML report + portable investigation package
-    from utils.database import get_db
-    from utils.report_generator import ReportGenerator
-    db = get_db()
-    cur = db.execute("INSERT INTO investigations (query, status, created_at)"
-                     " VALUES ('gold gate query', 'completed', CURRENT_TIMESTAMP)")
-    inv_id = cur.lastrowid
-    db.execute("INSERT INTO crawl_results (investigation_id, url, title, created_at)"
-               " VALUES (?, 'http://goldgate.onion/doc', 'Gold', CURRENT_TIMESTAMP)", (inv_id,))
-    db.commit(); db.close()
-    report = ReportGenerator().generate_investigation_report(inv_id)
-    check(Path(report).exists(), "HTML report export missing")
-    from core.backup import InvestigationPackage
-    pkg = InvestigationPackage(output_dir=str(WORK / "exports")).build(
-        {"id": inv_id, "query": "gold gate query"}, [], [], "answer")
-    check(Path(pkg, "manifest.json").exists(), "investigation package incomplete")
-    return "zero-CDN UI 200 offline; local search hit; HTML + package exports written"
+    body = home.text
+    check("Vireon-INTEL" in body, "workstation UI not served at /")
+    for banned in ("fonts.googleapis.com", "cdn.", "unpkg", "jsdelivr", 'src="http'):
+        check(banned not in body.lower(), f"CDN dependency found in UI: {banned}")
+    diag = client.get("/api/diagnostics")
+    check(diag.status_code == 200 and "tor" in diag.json(), "diagnostics endpoint down")
+
+    created = client.post("/api/research", json={
+        "query": "alphavault escrow", "scope": "Local-Only", "depth": "Quick"})
+    check(created.status_code == 200, f"research create failed: {created.text}")
+    rid = created.json()["research_id"]
+    job = {}
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        job = client.get(f"/api/research/{rid}").json()
+        if job.get("status") == "completed":
+            break
+        time.sleep(0.2)
+    check(job.get("status") == "completed", f"offline research did not complete: {job}")
+    check(job["candidate_count"] >= 1 and "[E:" in job["answer"],
+          f"offline answer lacks cited evidence: {job}")
+    pid = job["sources"][0]["passage_id"]
+    ev = client.get(f"/api/evidence/{pid}").json()
+    check(ev["url"] == "http://goldgate.onion/doc", f"evidence url wrong: {ev.get('url')}")
+    check("alphavault" in (ev.get("quote") or "").lower(), "evidence quote missing")
+
+    # Export through the API (bundle), then verify the portable bundle on disk.
+    exported = client.post(f"/api/export/{rid}", json={"format": "bundle"})
+    check(exported.status_code == 200, f"export endpoint failed: {exported.text}")
+    payload = exported.json()
+    bundle_dir = Path(payload["bundle_dir"])
+    check((bundle_dir / "manifest.json").exists(), "bundle manifest missing")
+    check((bundle_dir / "report.html").exists(), "bundle report.html missing")
+    check(not (bundle_dir / "snapshots").exists() or list((bundle_dir / "snapshots").iterdir()),
+          "bundle snapshots empty")
+    shutil.rmtree(bundle_dir.parent, ignore_errors=True)  # repo data/exports cleanup
+    return "FastAPI TestClient: zero-CDN UI 200; offline research cited; evidence + bundle export OK"
 
 
-_GATES = [g01, g02, g03, g04, g05, g06, g07, g08, g09, g10, g11, g12]
+@gate("GATE_13_HEADLESS_BOOT")
+def g13():
+    """Pass 4 item 4 (automated core): real `main.py --headless --no-tor
+    --port 18765` boot -> HTTP surface -> offline query -> clean SIGTERM."""
+    import json as _json
+    import socket as _socket
+    import subprocess
+
+    def _port_open(port):
+        with _socket.socket() as s:
+            return s.connect_ex(("127.0.0.1", port)) == 0
+
+    check(not _port_open(18765), "port 18765 already in use before boot test")
+    env = dict(os.environ)
+    boot_db = str(WORK / "boot.db")
+    env["VIREON_GOLD_DB"] = boot_db
+    env["DATABASE_PATH"] = str(WORK / "data" / "vireon_intel.db")
+    env["PYTHONUNBUFFERED"] = "1"
+    proc = subprocess.Popen(
+        [sys.executable, str(REPO_ROOT / "main.py"), "--headless", "--no-tor",
+         "--port", "18765"],
+        cwd=str(WORK), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True)
+    try:
+        deadline = time.time() + 45
+        while time.time() < deadline and not _port_open(18765):
+            if proc.poll() is not None:
+                out = proc.stdout.read() if proc.stdout else ""
+                raise AssertionError(f"server exited early rc={proc.returncode}: {out[-1500:]}")
+            time.sleep(0.25)
+        check(_port_open(18765), "server never listened on 18765")
+
+        def _http(method, path, payload=None):
+            data = _json.dumps(payload).encode() if payload is not None else None
+            req = urllib.request.Request(
+                f"http://127.0.0.1:18765{path}", data=data, method=method,
+                headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return r.status, r.read().decode("utf-8", "ignore")
+
+        status, body = _http("GET", "/")
+        check(status == 200 and "Vireon-INTEL" in body, f"root UI bad: {status}")
+        status, body = _http("GET", "/api/diagnostics")
+        check(status == 200 and "governor" in body, "diagnostics failed on live server")
+        from db import GoldDB
+        GoldDB(boot_db).add_document(
+            f"http://{STATE['valid']}/boot-thread",
+            "boot gate escrow vendor thread offline evidence")
+        status, body = _http("POST", "/api/research", {
+            "query": "escrow vendor", "scope": "Local-Only", "depth": "Quick"})
+        check(status == 200, f"research create failed: {body[:200]}")
+        rid = _json.loads(body)["research_id"]
+        job, deadline = {}, time.time() + 30
+        while time.time() < deadline:
+            _s, body = _http("GET", f"/api/research/{rid}")
+            job = _json.loads(body)
+            if job.get("status") == "completed":
+                break
+            time.sleep(0.25)
+        check(job.get("status") == "completed" and job.get("candidate_count", 0) >= 1,
+              f"live-server offline research incomplete: {job}")
+        status, body = _http("GET", "/api/graph/all")
+        check(status == 200 and _json.loads(body)["nodes"], "graph endpoint empty on live server")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                rc = proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                rc = proc.wait(timeout=10)
+                raise AssertionError(f"server ignored SIGTERM; killed (rc={rc})")
+        else:
+            rc = proc.returncode
+    return f"headless boot on 18765 OK; offline query completed; clean SIGTERM exit rc={rc}"
+
+
+_GATES = [g01, g02, g03, g04, g05, g06, g07, g08, g09, g10, g11, g12, g13]
 
 if __name__ == "__main__":
     sys.exit(main())
