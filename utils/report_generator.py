@@ -262,7 +262,10 @@ class ReportGenerator:
         section = '<div class="section"><h2>🕸️ Crawl Results</h2>'
         
         for result in crawl_results[:20]:  # Limit to first 20 results
-            metadata = json.loads(result.get('metadata', '{}'))
+            try:  # NULL/malformed metadata must never crash report rendering
+                metadata = json.loads(result.get('metadata') or '{}')
+            except Exception:
+                metadata = {}
             section += f"""
             <div class="result-item">
                 <h4>{result.get('title', 'No Title')}</h4>
